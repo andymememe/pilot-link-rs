@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Palm OS serial test</title>
+<label>ROM or Cloudpilot session <input id="image" type="file" accept=".rom,.bin"></label>
+<button id="hotsync" type="button" disabled>Open HotSync</button>
+<p id="status" role="status">Select a local test image. Finish the Palm setup before opening HotSync.</p>
+<canvas id="screen" width="420" height="500" tabindex="0" aria-label="Emulated Palm display"></canvas>
+<h2>Serial output</h2>
+<pre id="serial"></pre>
+<script src="cloudpilot-emu.js"></script>
+<script>
+  const image = document.querySelector("#image");
+  const status = document.querySelector("#status");
+  const screen = document.querySelector("#screen");
+  const hotsync = document.querySelector("#hotsync");
+  const serial = document.querySelector("#serial");
+  let emulator;
+
+  image.addEventListener("change", async () => {
+    const file = image.files[0];
+    if (!file) return;
+
+    image.disabled = true;
+    status.textContent = "Loading " + file.name;
+    try {
+      emulator = await cloudpilot.createEmulator();
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (file.name.toLowerCase().endsWith(".bin")) {
+        await emulator.loadSession(bytes);
+      } else {
+        await emulator.loadRom(bytes);
+      }
+      emulator.setCanvas(screen);
+      emulator.bindInput(screen);
+      emulator.setRunHidden(true);
+      const port = emulator.getSerialPortSerial();
+      if (port) {
+        port.receiveEvent.addHandler(({data}) => {
+          if (!data?.length) return;
+          const hex = Array.from(data, byte => byte.toString(16).padStart(2, "0"));
+          serial.textContent = (serial.textContent + hex.join(" ") + "\n").slice(-8192);
+        });
+      }
+      await emulator.resume();
+      status.textContent = port ? "Running. Serial port available." : "Running. Serial port unavailable.";
+      hotsync.disabled = false;
+    } catch (error) {
+      status.textContent = String(error);
+      image.disabled = false;
+    }
+  });
+
+  hotsync.addEventListener("click", async () => {
+    try {
+      if (!await emulator.isUiInitialized()) {
+        status.textContent = "Wait for Palm OS to finish starting.";
+        return;
+      }
+      await emulator.launchByName("HotSync");
+      status.textContent = "HotSync launch requested.";
+    } catch (error) {
+      status.textContent = String(error);
+    }
+  });
+</script>
