@@ -22,3 +22,16 @@
 - Sony 連線的 transaction 為 0xff，payload 為 90 01 00 00 00 00 00 00 00 20 00 00 00 08 02 00 00 00 00 00 00 00。設定過的 sony-t615c-configured.bin 已匯出，並在 Windows 嵌入版重新載入驗證；映像保存在本機 fixtures 目錄。
 - 以暫存原版來源執行 configure --enable-conduits --with-included-popt --without-bluez --without-libpng --without-java --without-perl --without-python，依序建置 popt、libpisock 與 src/pilot-xfer。Debian 13 GCC 14 需要將原版既有的 incompatible-pointer-types、implicit-function-declaration 和 int-conversion 診斷由錯誤降回警告。原版參考目錄未更動。執行 pilot-xfer -p net:127.0.0.1 -l，確認 Linux 回環上能完成握手後進行 DLP 資料庫列舉。
 - 本輪已驗證列出的 68K 測試路徑。Tungsten T 的完整啟動與傳輸仍未驗證，里程碑驗收尚未完成。
+
+## 2026-12-11 Tungsten T 重現與驗收證據
+
+| 項目 | Windows | Linux |
+| --- | --- | --- |
+| 模擬器與版本 | 原生 32 位元 Palm OS Simulator，`TungstenT_enUS.rom`。Info 確認 Palm OS 5.0 | Debian 13.8 WSL x86_64、Wine 10.0 32 位元 prefix、Xvfb；同一個 ROM，Info 確認 Palm OS 5.0 |
+| 啟動對照 | 各自使用乾淨副本。保留 `UseHostBatteryInfo=1` 或改為 `0`，按 Esc 後都可重現關機畫面。兩種設定下 **Reset → Soft** 都能進入校正或偏好設定；完成校正後可開啟 HotSync | 使用者授權後接受首次執行的 PalmSource 評估授權。**Reset → Soft** 可讓停在關機畫面的模擬器回到校正畫面；校正後進入應用程式主畫面。後續閒置關機可用 F1 喚醒 |
+| Network HotSync | 啟用 NetLib 重導，Palm 顯示 `HotSync operation complete`；透過 localhost 轉送至 WSL 原版對端，列出 46 個資料庫，退出碼 0 | 已啟用 NetLib 重導，對端在 Linux 回環上列出 48 個資料庫，退出碼 0。Palm 顯示 Network HotSync 4.0 的清理畫面 |
+
+- 兩個 HotSync 測試均使用 `pilot-xfer -p net:127.0.0.1 -l`。兩份工作階段分別初始化，列舉數量依各自資料庫內容而異。這項驗證涵蓋連線、握手與 DLP 唯讀列舉；OS 5 串列與資料寫入仍未驗證。
+- 電池資訊設定的對照排除了它是此症狀的必要條件。已找到可重做的恢復方法；舊版模擬器在初始關機畫面忽略 Esc 的內部原因仍未確認。
+- Windows GNU 以 Rust 1.100.1 重跑 `cargo build --offline` 與 `cargo test --offline`，均通過。測試數仍為 0。Linux 沿用本 M1 同一份 Rust 原始碼與清單的 Rust 1.100.1 建置及 `cargo test` 成功紀錄，本輪變更為測試操作指引與進度文件。
+- 核准矩陣的 HandEra 330、Sony CLIÉ T615C 與 Palm Tungsten T 已具備上述啟動及其對應傳輸證據。M1 技術驗證完成，待使用者驗收。

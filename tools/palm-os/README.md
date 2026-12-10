@@ -47,6 +47,12 @@ python tools/palm-os/net-wakeup.py
 3. 回 HotSync 主畫面，選擇 **Modem**，若顯示 **Select Service**，開啟網路偏好設定後按 **Done** 使用目前的測試服務。按同步圖示，對照探針輸出的 **TCP connected** 與 **NetSync wake-up received**。
 4. 探針只接收第一個喚醒封包，接著關閉連線，因此裝置會顯示同步失敗。要驗證完整握手或資料同步，需換成可回覆協定的 HotSync 對端，例如另行建置的 C 版 `pilot-xfer -p net:127.0.0.1 -l`。輪流使用 TCP 14238；若立即切換時顯示連接埠無法綁定，等上一個 TCP 工作階段結束再試。[原版 pilot-xfer 手冊](https://manpages.debian.org/unstable/pilot-link/pilot-xfer.1.en.html)
 
-## Palm OS 5
+## Tungsten T（Palm OS 5.0）
 
-將 Tungsten T 的整個 Simulator 應用程式目錄複製到隔離位置，保留 DLL、英文 ROM 與設定檔。修正副本 `palmsim.ini` 中的 `ROM=`，使其指向該副本中的 `enUS/TungstenT_enUS.rom`。從副本目錄啟動 `PalmSim.exe`。Windows 應用程式的啟動、Palm 畫面和 HotSync 結果分別記錄。Linux 可行性與 OS 5 實際傳輸結果以 M1 進度紀錄為準。
+1. 將 Tungsten T 的 Simulator 目錄複製到隔離的測試目錄，保留 DLL、英文 ROM 與設定檔。修正副本的 `palmsim.ini`，將 `ROM=` 指向該副本中的 `enUS/TungstenT_enUS.rom`。Windows 從副本目錄啟動 `PalmSim.exe`；Linux 使用隔離的 32 位元 Wine prefix。首次啟動時依授權畫面處理 PalmSource 評估授權。
+2. 若停在 **This device was powered off**，在模擬器畫面按右鍵，選 **Reset → Soft**。等畫面出現校正目標或日期與時間設定後完成初始設定，從應用程式選單的 **App → Info → Version** 確認顯示 `Palm OS software v. 5.0`。在 Windows 測試中，保留或停用 `UseHostBatteryInfo` 都可用 Soft Reset 恢復。使用實際畫面點擊校正點；以程式模擬 Windows 滑鼠時需換算該顯示器的 DPI。
+3. 在模擬器右鍵選單 **Settings → Communication** 開啟 **Redirect NetLib Calls to Host TCP/IP**，或在關閉模擬器時設定副本中的 `RedirectNetLibCalls=1`。此選項可觸發重新啟動，應在設定 Palm 端連線之前啟用。這條路徑使用 NetLib，`CradlePort` 可保留原設定。
+4. 開啟 Palm 的 **HotSync**，將 **Modem Sync Prefs** 設為 **Network**，在 **Primary PC Setup** 將 **Primary PC Address** 填為 `127.0.0.1`。選 **Modem**；若顯示 **Select Service**，開啟網路偏好設定後按 **Done**。
+5. 由本機原版 `pilot-xfer 0.12.5` 執行 `pilot-xfer -p net:127.0.0.1 -l`，再點 Palm 上的同步圖示。看到資料庫列舉完成且程序退出碼為 0 即通過。在驗證機上，Windows 的 PalmSim 經 WSL 的 localhost 轉送連到 C 版對端，Linux 的 PalmSim 則在 Wine 內直接連到同一個 Linux 回環對端。
+
+Linux 驗證使用 Debian 13.8、Wine 10.0（`wine32:i386`）和 Xvfb。若在無桌面環境執行，先啟動僅使用本機 X socket 的 Xvfb，再在專用的 `WINEPREFIX` 與 `WINEARCH=win32` 下開啟副本。使用已圖形化的 Linux 桌面時，可直接使用該桌面的顯示工作階段。[Debian Wine 安裝說明](https://wiki.debian.org/Wine)
