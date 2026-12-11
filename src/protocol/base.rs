@@ -2,11 +2,11 @@
 
 use std::any::Any;
 
-use super::socket::{Socket, OptLevel};
+use super::socket::{OptLevel, Socket};
 
 pub struct Protocol {
     pub level: OptLevel,
-    pub data: Option<Box<&'static (dyn Any + Sync + Send)>>,
+    pub data: Option<Box<dyn Any + Sync + Send>>,
     pub dup: fn(&'static Protocol) -> Protocol,
     pub read: fn(&Socket, &Vec<u8>, usize, i32) -> isize,
     pub write: fn(&Socket, &Vec<u8>, usize, i32) -> isize,
@@ -15,6 +15,4 @@ pub struct Protocol {
     pub set_socket_opt: fn(&Socket, i32, i32, Box<&dyn Any>, &usize) -> i32,
 }
 
-pub struct Device {
-
-}
+pub struct Device {}
