@@ -61,4 +61,4 @@ Status: Complete
 | Debian 13.8 WSL2 | CloudpilotEmu 2.3.0、HandEra 330、3.5.2 | PASS，經同一 PTY 交握、關閉並再次交握。 |
 | Windows GNU | CloudpilotEmu 2.3.0、HandEra 330、3.5.2 | PASS，SerialLoom 交握、關閉、斷線後重新交握及主機復原均通過。 |
 
-Windows 與 Debian 的核准模擬器矩陣均通過，Windows 安裝補充計畫的復原核對已通過。M2 待使用者驗收。
+Windows 與 Debian 的核准模擬器矩陣均通過，Windows 安裝補充計畫的復原核對已通過。使用者於 2026-12-11 驗收 M2，並授權提交 Pull Request。
