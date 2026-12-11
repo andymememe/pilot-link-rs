@@ -31,7 +31,25 @@ python tools/palm-os/serve.py "<解壓 cloudpilot-emu-page-2.3.0.zip 的目錄>"
 
 ## 串列輸出
 
-將 [serial.html](serial.html) 複製到嵌入版發布包中 `cloudpilot-emu.js` 所在的目錄，以 `serve.py "<該目錄>" --port 8088` 提供檔案。瀏覽 `http://127.0.0.1:8088/serial.html`，載入 ROM 或已完成初始設定的 `.bin`，等 Palm OS 啟動後開啟 HotSync。使用 **Local** 與 **Direct Serial**（HandEra 330）或裝置對應的串列連線方式，再點 HotSync 圖示。頁面會列印模擬器串列埠實際送出的十六進位資料，可用於查證 SLP 封包；測試頁未接上主機的 COM 或 tty。
+將 [serial.html](serial.html) 複製到嵌入版發布包中 `cloudpilot-emu.js` 所在的測試目錄。只看串列輸出時，以 `serve.py "<該目錄>" --port 8088` 啟動並開啟 `http://127.0.0.1:8088/serial.html`。頁面會列印模擬器送出的十六進位資料。
+
+要雙向收送，使用 [serial-bridge.py](serial-bridge.py) 並開啟它印出的 `http://127.0.0.1:8088/serial.html?bridge`。一次只開一個測試頁。
+
+```sh
+# Linux：橋接程式會建立 PTY，印出應交給 Rust 的測試端點。
+python3 -B tools/palm-os/serial-bridge.py "<測試目錄>" --trace
+cargo run --example serial_handshake -- /dev/pts/2 30
+```
+
+```powershell
+# Windows：使用既有虛擬 COM 配對，並在測試用 Python 環境準備 pyserial。
+python -B tools/palm-os/serial-bridge.py "<測試目錄>" --com COM20 --trace
+cargo run --example serial_handshake -- COM21 30
+```
+
+將範例中的端點換成當前的 PTY 或 COM 配對。載入 HandEra 330 ROM 或已完成初始設定的 `.bin`，完成畫面校正，開啟 HotSync 並選 **Local → Direct Serial**。等到主機顯示 `Waiting for Direct Serial HotSync` 再點同步圖示。`CMP handshake complete` 及 `Serial port closed` 表示主機完成 M2 的交握及關閉。再跑一次同一個命令，結束 Palm 端前一次的同步提示後重新發起，可驗證端點能再次使用。Palm 會繼續等待 DLP 工作階段，之後可能顯示同步中斷。
+
+原版對照可改用 `pilot-xfer -p serial:/dev/pts/2 -l`，另從 Palm 發起一次同步。`--trace` 會記錄兩個方向的串列資料。使用可重設的測試工作階段與合成資料。
 
 ## Network HotSync
 

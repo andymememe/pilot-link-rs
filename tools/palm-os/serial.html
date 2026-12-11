@@ -7,6 +7,7 @@
 <p id="status" role="status">Select a local test image. Finish the Palm setup before opening HotSync.</p>
 <canvas id="screen" width="420" height="500" tabindex="0" aria-label="Emulated Palm display"></canvas>
 <h2>Serial output</h2>
+<p id="bridge-status" role="status" hidden></p>
 <pre id="serial"></pre>
 <script src="cloudpilot-emu.js"></script>
 <script>
@@ -15,7 +16,32 @@
   const screen = document.querySelector("#screen");
   const hotsync = document.querySelector("#hotsync");
   const serial = document.querySelector("#serial");
+  const bridgeStatus = document.querySelector("#bridge-status");
   let emulator;
+  let bridgeEnabled = new URLSearchParams(location.search).has("bridge");
+  let pendingWrite = Promise.resolve();
+
+  async function transferSerial(options) {
+    const response = await fetch("/serial", {
+      ...options,
+      cache: "no-store",
+      headers: {"X-Palm-Serial": "1"},
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  }
+
+  function bridgeFailed(error) {
+    bridgeEnabled = false;
+    bridgeStatus.textContent = `Serial bridge disconnected (${error.message}). Reload to reconnect.`;
+  }
+
+  async function readFromHost(port) {
+    while (bridgeEnabled) {
+      const data = await transferSerial();
+      if (bridgeEnabled && data.length) port.send(data, true);
+    }
+  }
 
   image.addEventListener("change", async () => {
     const file = image.files[0];
@@ -40,9 +66,20 @@
           if (!data?.length) return;
           const hex = Array.from(data, byte => byte.toString(16).padStart(2, "0"));
           serial.textContent = (serial.textContent + hex.join(" ") + "\n").slice(-8192);
+          if (bridgeEnabled) {
+            const body = data.slice();
+            pendingWrite = pendingWrite.then(() => {
+              if (bridgeEnabled) return transferSerial({method: "POST", body});
+            }).catch(bridgeFailed);
+          }
         });
       }
       await emulator.resume();
+      if (port && bridgeEnabled) {
+        bridgeStatus.hidden = false;
+        bridgeStatus.textContent = "Serial bridge enabled.";
+        readFromHost(port).catch(bridgeFailed);
+      }
       status.textContent = port ? "Running. Serial port available." : "Running. Serial port unavailable.";
       hotsync.disabled = false;
     } catch (error) {
