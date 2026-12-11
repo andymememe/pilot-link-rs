@@ -36,8 +36,11 @@ def main():
         parser.error("--timeout must be positive")
 
     with socket.socket() as listener:
+        try:
+            listener.settimeout(args.timeout)
+        except (ValueError, OverflowError):
+            parser.error("--timeout must be a finite, supported duration")
         listener.bind(("127.0.0.1", 14238))
-        listener.settimeout(args.timeout)
         listener.listen(1)
         print("Listening on 127.0.0.1:14238", flush=True)
         try:
