@@ -6,7 +6,7 @@
 | --- | --- |
 | Phase 01 串列橋接與 Debian 原版對照 | Complete |
 | Phase 02 Rust Direct Serial 交握與 Debian 驗證 | Complete |
-| Phase 03 Windows 虛擬 COM 模擬器驗證 | `UNVERIFIED` |
+| Phase 03 Windows 虛擬 COM 模擬器驗證 | 模擬器 PASS。主機復原待重新啟動。 |
 
 ## Phase 01 串列橋接與 Debian 原版對照
 
@@ -40,11 +40,22 @@ Status: Complete
 - `pnputil /enum-devices /class Ports /connected` 檢查到 COM3、COM8、COM9、COM10、COM11 及 COM12 均為既有裝置。安裝前讀得 Secure Boot 啟用，記憶體完整性登錄值為 `0`。
 - `Start-Process -Verb RunAs` 送出 Windows UAC 要求。呼叫最後回報「操作被使用者取消」。安裝前後列出的 COM 埠相同，未發現 VSPE 服務或 MSI 安裝日誌。需要從 Windows 桌面接受 UAC 才能執行需提權的預檢與安裝。驅動載入、COM 配對、HandEra 330 交握及復原均為 `UNVERIFIED`。
 
+### 改用 SerialLoom 的驗證
+
+- 2026-12-11 使用者指定 SerialLoom v0.5.0 x64，回到主機旁後授權恢復。基準為 `aca4c46817f229ad3d99a34add42ad3b6263633d`，開始時已有未提交的 SerialLoom 計畫修訂與四項起始未追蹤檔案。此次版本化變更限 M2 計畫及進度紀錄。
+- Verification: `Get-FileHash` PASS。官方 `SerialLoom_0.5.0_x64-setup.exe` 對上計畫所列的 SHA-256。`Get-AuthenticodeSignature` 回報 `NotSigned`，符合發布者說明。離線解開安裝檔，套件來源標示為 usbip-win2 0.9.8.1。兩個 catalog 皆由 Microsoft Windows Hardware Compatibility Publisher 簽署。`signtool verify /kp /c <catalog> <driver-or-inf>` PASS，分別核對 `usbip2_ude`、`usbip2_filter` 的 `.sys` 和 `.inf`。
+- 首次提權成功。安裝前檢查發現 Windows RE 停用，且沒有列出系統還原點。確認可用原廠卸載程式及 PnPUtil 移除本次新增套件後，修正執行腳本對 WinRE 的額外限制，保存原有 COM、USB 裝置及驅動清單，再重新安裝。未修改 Windows 復原或開機設定。
+- Verification: `pnputil /enum-devices /deviceid ROOT\USBIP_WIN2\UDE /connected` PASS。Windows 11 Pro x64（26H2，build 26300.10075）載入控制器，狀態為 `Started`。`oem209.inf`（控制器）與 `oem208.inf`（USB Hub 擴充篩選器）所用的 `.inf`、`.sys`、`.cat` 均與離線核對版本相同。既有 USB 和 COM 裝置在測試期間維持正常，測試埠由 `usbser.inf` 提供。
+- Verification: `python -B target/m2-windows-runtime/com-test.py <serial_handshake.exe>` PASS。COM20／COM21 通過合成位元組雙向收送、短讀與同埠重新開啟、CRC 錯誤與逾時。Rust 範例在 COM21 等待時，從 SerialLoom 移除測試配對。Rust 在逾時前以退出碼 1 回報 Windows I/O 中止（OS error 995）。重新建立的配對由 Windows 分配 COM7／COM13。
+- Verification: `node target/m2-windows-runtime/emulator-test.cjs COM21 <serial_handshake.exe>` PASS，於 Edge／CloudpilotEmu 2.3.0 以 HandEra 330／Palm OS 3.5.2 從 Local／Direct Serial 發起兩次。每次 Rust 都回報 115200 baud 並關閉。重建配對後，`node target/m2-windows-runtime/emulator-test.cjs COM13 <serial_handshake.exe> COM7` PASS，另完成兩次交握。兩組測試的四筆雙向交握封包逐位元組符合原版。SerialLoom 的虛擬埠可設定鮑率，測試涵蓋協商與設定結果。原始紀錄為 `target/m2-windows-runtime/emulator-t2e9ad` 與 `target/m2-windows-runtime/emulator-m6pDlI`。
+- Verification: `cargo test` PASS、`cargo build --example serial_handshake` PASS、`cargo fmt --check` PASS。Windows GNU／Rust 1.100.1 通過 5 筆單元測試。
+- SerialLoom 解除安裝退出碼為 0。測試配對、應用程式、Helper 和虛擬 USB 控制器已移除，COM 清單與基線一致。比對 USB 與驅動清單後，發現本次新增的 `oem208.inf` 仍掛在五個原有 USB 3.0 Root Hub。比對原始名稱、安裝前清單與 SHA-256 後，執行 `pnputil /delete-driver oem208.inf /uninstall`。Windows 回報套件已刪除，退出碼 3010，需重新啟動完成。尚未重新啟動，最終復原核對為 `UNVERIFIED`。記錄置於 `target/m2-serialloom-evidence/`。
+
 ## 核准矩陣結果
 
 | 平台 | 模擬器、機型、Palm OS | 結果 |
 | --- | --- | --- |
 | Debian 13.8 WSL2 | CloudpilotEmu 2.3.0、HandEra 330、3.5.2 | PASS，經同一 PTY 交握、關閉並再次交握。 |
-| Windows GNU | CloudpilotEmu 2.3.0、HandEra 330、3.5.2 | `UNVERIFIED`，UAC 提升要求已取消，暫用虛擬 COM 配對尚未建立。建置、單元測試及格式已通過。 |
+| Windows GNU | CloudpilotEmu 2.3.0、HandEra 330、3.5.2 | PASS，SerialLoom 交握、關閉及斷線後重新交握。測試主機復原待重新啟動後核對。 |
 
-本紀錄的增量完成狀態適用於實作、建置及已執行的情境。M2 完整技術驗證及使用者驗收仍待完成。
+Windows 與 Debian 的核准模擬器矩陣均通過。Windows 安裝補充計畫的完整復原核對與 M2 使用者驗收仍待完成。
