@@ -6,7 +6,7 @@
 | --- | --- |
 | Phase 01 串列橋接與 Debian 原版對照 | Complete |
 | Phase 02 Rust Direct Serial 交握與 Debian 驗證 | Complete |
-| Windows 虛擬 COM 模擬器驗證 | `UNVERIFIED` |
+| Phase 03 Windows 虛擬 COM 模擬器驗證 | `UNVERIFIED` |
 
 ## Phase 01 串列橋接與 Debian 原版對照
 
@@ -33,11 +33,18 @@ Status: Complete
 - Verification: `python3 target/m2-pty.py <serial_handshake 執行檔>` PASS。此本機測試驅動經 Linux PTY 呼叫範例，通過 SLP 短讀、PADP 分段、丟失 ACK 後重送、重送上限、損毀標頭及 CRC、損毀之後接收有效喚醒、CMP 版本不相容、無輸入逾時、PTY 斷線及端點再次開啟。以 termios2 讀回核心設定的 115200 baud。校驗錯誤的封包會被捨棄。若等候期內沒有有效封包，回傳校驗錯誤。
 - Verification: `cargo run --example serial_handshake -- /dev/pts/2 35` PASS。Debian 上以 Chromium／CloudpilotEmu 2.3.0，兩次各從乾淨的 HandEra 330（Palm OS 3.5.2）工作階段，經 Palm HotSync 畫面發起 Local／Direct Serial。兩次使用同一個 PTY，主機都回報 `CMP handshake complete at 115200 baud` 及 `Serial port closed`。兩個方向的四筆封包與 Phase 01 原版交握逐位元組一致。Palm 繼續顯示 `Identifying user`，等待後續 DLP 操作。原始紀錄在 Debian WSL 本機 `/tmp/pilot-link-m2-rust.dSOYf9`。
 
+## Phase 03 Windows 虛擬 COM 模擬器驗證
+
+- 2026-12-11 使用者核准 [Windows 驅動安裝補充計畫](../milestone/m2-hotsync-handshake.md#windows-虛擬-com-驅動安裝補充計畫)。本階段以 `af941d9de54ab5eea2378edee59b90bb78b34ec9` 為基準。開始時只有補充計畫尚未提交，另有計畫起始盤點的四項既有未追蹤檔案。本階段的版本化紀錄限計畫及本進度文件。
+- Verification: `Get-FileHash` 與 `Get-AuthenticodeSignature` PASS。VSPE 1.5.8.489 x64 官方 MSI 的 SHA-256 與補充計畫一致，發行者簽章為 `Valid`。在專案暫存目錄隔離準備 `pyserial` 3.5，Windows Python 可載入並列出目前的 COM 埠。
+- `pnputil /enum-devices /class Ports /connected` 檢查到 COM3、COM8、COM9、COM10、COM11 及 COM12 均為既有裝置。安裝前讀得 Secure Boot 啟用，記憶體完整性登錄值為 `0`。
+- `Start-Process -Verb RunAs` 送出 Windows UAC 要求。呼叫最後回報「操作被使用者取消」。安裝前後列出的 COM 埠相同，未發現 VSPE 服務或 MSI 安裝日誌。需要從 Windows 桌面接受 UAC 才能執行需提權的預檢與安裝。驅動載入、COM 配對、HandEra 330 交握及復原均為 `UNVERIFIED`。
+
 ## 核准矩陣結果
 
 | 平台 | 模擬器、機型、Palm OS | 結果 |
 | --- | --- | --- |
 | Debian 13.8 WSL2 | CloudpilotEmu 2.3.0、HandEra 330、3.5.2 | PASS，經同一 PTY 交握、關閉並再次交握。 |
-| Windows GNU | CloudpilotEmu 2.3.0、HandEra 330、3.5.2 | `UNVERIFIED`，待取得虛擬 COM 配對並跑同一流程。建置、單元測試及格式已通過。 |
+| Windows GNU | CloudpilotEmu 2.3.0、HandEra 330、3.5.2 | `UNVERIFIED`，UAC 提升要求已取消，暫用虛擬 COM 配對尚未建立。建置、單元測試及格式已通過。 |
 
 本紀錄的增量完成狀態適用於實作、建置及已執行的情境。M2 完整技術驗證及使用者驗收仍待完成。

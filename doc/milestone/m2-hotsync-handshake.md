@@ -41,3 +41,33 @@
 | --- | --- | --- | --- | --- |
 | Windows GNU | CloudpilotEmu 嵌入版 | HandEra 330 | 3.5.2 | Local／Direct Serial 經虛擬 COM 完成交握、關閉及再次交握。 |
 | Debian Linux（沿用 M1 的 WSL 環境） | CloudpilotEmu 嵌入版 | HandEra 330 | 3.5.2 | Local／Direct Serial 經 Linux tty／PTY 完成交握、關閉及再次交握。 |
+
+## Windows 虛擬 COM 驅動安裝補充計畫
+
+使用者於 2026-12-11 核准在這台測試主機安裝 Eterlogic VSPE **1.5.8.489 x64**、建立一組暫用 Virtual Pair，並在驗證後解除安裝。Windows 11 Pro x64（26H2，build 26300.10075）目前列出的 COM 埠來自實體 PCIe 和 Bluetooth，Secure Boot 為開啟。原廠列出的評估限制容許一組手動建立的配對。範圍限 M2 的 Windows 測試環境，沿用上表驗收條件。 [官方下載](https://eterlogic.com/Products.VSPE_Download.html) · [評估模式](https://eterlogic.com/Products.VSPE_License.html) · [Virtual Pair 文件](https://eterlogic.com/help/vspe/DevicePairPage.html)
+
+### 候選方案與離線簽章
+
+| 候選 | 評估 |
+| --- | --- |
+| Eterlogic VSPE 1.5.8.489 x64 | 建議採用。支援 Windows 11 和 Virtual Pair。本機已驗證指定 MSI 及封包內的 Microsoft 簽署目錄與 x64 驅動。安裝會新增虛擬串列匯流排及 VSPE 管理服務。 [Windows 支援](https://eterlogic.com/VSPE.html) · [系統元件](https://eterlogic.com/help/vspe/) |
+| com0com 簽署版 | 暫不採用。舊套件發布頁對受新版核心簽章政策阻擋的環境建議停用 Secure Boot。 [簽署套件說明](https://sourceforge.net/projects/signed-drivers/files/com0com/) |
+| SerialLoom 0.5.0 x64 | 保留候選。發布者表示內含 Microsoft 簽署的虛擬 USB 控制器，安裝程式本身尚無程式碼簽章。 [發行及安裝說明](https://www.serialloom.com/download/) |
+
+| 已核對檔案 | SHA-256 | 離線結果 |
+| --- | --- | --- |
+| `SetupVSPE_64_1.5.8.489.zip` | `1be41d62f0d576e91d24b6fc74d4266be029eb48587fbc056687f61b510c85f5` | 從官方 x64 下載連結取得，含 `SetupVSPE_64.msi`。 |
+| `SetupVSPE_64.msi` | `c6b6d46393b97c3c34430e400f1ad2370eab41b66563bbd16d33d144348886b2` | `Get-AuthenticodeSignature` 為 `Valid`，發行者 OLENA TER ETERLOGIC SOFTWARE。 |
+| `VSPEUtils.dll` 內的 Windows x64 `VSPE.sys` | `b600823c9381ee51e2f8a92219e3634a87bc400802f57d0f8b3339ba26ea85fb` | `signtool verify /kp /v /c <catalog> <driver>` 通過。 |
+| 同一 DLL 內對應的 `vspe.cat` | `801e6858868ba26f572d6567ba47fa78eb42e1b791f9ccf5f59b0becb93fbfa3` | `signtool verify /kp /v <catalog>` 通過。簽署者 Microsoft Windows Hardware Compatibility Publisher。 [Microsoft SignTool 文件](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/signtool) |
+
+用 `lessmsi` 擷取 MSI 檔案，從 `VSPEUtils.dll` 讀取檔案位移 `392000` 的 x64 `.sys`（92,336 bytes）及位移 `484336` 的 `.cat`（12,356 bytes）。這些是離線核對的複本。安裝後仍須比對 Windows 實際選用的驅動與目錄。本機檔案留在 `target/m2-vspe-inspection-489/`。
+
+### 核准後的安裝、驗證與復原
+
+1. **記錄安裝前基線。** 確認目標為上述 Windows x64 測試主機，取得系統管理員授權並確認可用的系統復原方式。記錄已連線 COM、已存在的 VSPE 元件、Windows 安全設定及兩個可用埠號。先確認 MSI 雜湊及簽章。如果已有 VSPE 或配對號碼衝突，先核對擁有者與用途，再決定可用端點。
+2. **安裝並核對驅動。** 經核准後以原廠 MSI 安裝，保存 MSI 詳細日誌，禁止自動重新啟動。以裝置管理員和 `pnputil` 核對新匯流排已啟動及其驅動實例，從實際選用的套件比對 `.sys`、目錄與簽章。若 MSI 要求重新啟動、核心簽章拒絕、雜湊不同、裝置出現錯誤或原有 COM 狀態異常，停止測試並保留安裝證據。Secure Boot、記憶體完整性及驅動簽章政策依安裝前設定執行。 [Microsoft 驅動簽章政策](https://learn.microsoft.com/en-us/windows/security/operating-system-security/driver-security/kernel-mode-code-signing-and-integrity)
+3. **驗證一組配對。** 手動建立一組 Virtual Pair，用未佔用的埠號，例如 COM20／COM21。先用合成位元組雙向收送，確認能關閉再開啟。用隔離的 Python 環境和 `serial-bridge.py` 接一端，Rust 範例接另一端。從 CloudpilotEmu 2.3.0／HandEra 330／Palm OS 3.5.2 的 Local／Direct Serial 發起兩次，保存 Wake、Init、ACK、115200 baud、關閉和重連證據。另經該配對驗證短讀、損毀封包與逾時。斷線以移除或停用本次配對中的測試端點重現，並檢查重新建立配對後可再交握。
+4. **復原並核對。** 關閉瀏覽器、橋接和 Rust 範例，移除這次建立的配對。只解除安裝本次新增的 VSPE，MSI ProductCode 為 `{516A9226-2709-4374-9B78-062805F8630B}`。若需處理殘留，先核對實例及套件確由本次安裝建立，並確認無其他裝置使用。比對安裝前後的 COM、VSPE 服務與驅動清單，確認原有串列裝置仍可使用。 [原廠安裝及解除安裝文件](https://eterlogic.com/help/vspe/scenario_unattended.html)
+
+Windows 的完整技術證據須包含已載入的驅動、雙向配對、模擬器交握、失敗重現及復原核對。結果寫入 M2 同名進度文件。離線簽章已核對，Windows 裝置執行與復原仍為 `UNVERIFIED`。
