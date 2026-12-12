@@ -1,6 +1,6 @@
 # Palm OS 模擬器測試環境
 
-本工具組供 Windows 與 Linux 重做 Palm OS 啟動、串列輸出和 Network HotSync 喚醒檢查。已執行的機型、平台與結果見 [M1 進度紀錄](../../doc/task/m1-palm-os-emulator.md)。
+本工具組供 Windows 與 Linux 重做 Palm OS 啟動、Direct Serial HotSync 和 Network HotSync 喚醒檢查。啟動與喚醒的基線見 [M1 進度紀錄](../../doc/task/m1-palm-os-emulator.md)，唯讀 HotSync 的結果見 [M3 驗證紀錄](../../doc/task/m3-read-only-hotsync.md)。
 
 ## 準備檔案與啟動
 
@@ -35,21 +35,36 @@ python tools/palm-os/serve.py "<解壓 cloudpilot-emu-page-2.3.0.zip 的目錄>"
 
 要雙向收送，使用 [serial-bridge.py](serial-bridge.py) 並開啟它印出的 `http://127.0.0.1:8088/serial.html?bridge`。一次只開一個測試頁。
 
+## Direct Serial HotSync 驗證
+
+日常回歸在 Debian WSL2 使用 CloudpilotEmu 2.3.0、HandEra 330 和 Palm OS 3.5.2。先從儲存庫根目錄執行 `cargo build --verbose` 與 `cargo test`，再分別開啟橋接程式和 Linux CLI。
+
 ```sh
-# Linux：橋接程式會建立 PTY，印出應交給 Rust 的測試端點。
+# WSL2：用橋接程式印出的 PTY 取代下方範例端點。
 python3 -B tools/palm-os/serial-bridge.py "<測試目錄>" --trace
-cargo run --example serial_handshake -- /dev/pts/2 30
+cargo run --bin pilot-link -- list --port /dev/pts/2
 ```
+
+Windows 的模擬器使用同一個 CloudpilotEmu 版本、機型和 ROM。安裝後在 SerialLoom 建立一組 **Virtual pair**，使用兩個未占用的 COM 埠，並在測試用 Python 環境準備 `pyserial`。橋接程式和 Rust CLI 各開配對的一端。M3 以 M2 實測的 SerialLoom v0.5.0 x64 為基準，待使用者回家安裝後驗證，之後保留安裝及配對供後續測試。 [M2 SerialLoom 紀錄](../../doc/task/m2-hotsync-handshake.md#phase-03-改用-serialloom-的驗證)
 
 ```powershell
-# Windows：使用既有虛擬 COM 配對，並在測試用 Python 環境準備 pyserial。
+# Windows：用 SerialLoom 實際分配的配對取代 COM20 和 COM21。
 python -B tools/palm-os/serial-bridge.py "<測試目錄>" --com COM20 --trace
-cargo run --example serial_handshake -- COM21 30
+cargo run --bin pilot-link -- list --port COM21
 ```
 
-將範例中的端點換成當前的 PTY 或 COM 配對。載入 HandEra 330 ROM 或已完成初始設定的 `.bin`，完成畫面校正，開啟 HotSync 並選 **Local → Direct Serial**。等到主機顯示 `Waiting for Direct Serial HotSync` 再點同步圖示。`CMP handshake complete` 及 `Serial port closed` 表示主機完成 M2 的交握及關閉。再跑一次同一個命令，結束 Palm 端前一次的同步提示後重新發起，可驗證端點能再次使用。Palm 會繼續等待 DLP 工作階段，之後可能顯示同步中斷。
+載入 HandEra 330 ROM 或已完成初始設定的 `.bin`，完成畫面校正，開啟 HotSync 並選 **Local → Direct Serial**。等 CLI 顯示 `Waiting for Direct Serial HotSync` 再點同步圖示。核對 ROM／DLP 版本、資料庫名稱、type 和 creator，以及 CLI 的 `HotSync complete`、退出碼 0 和 Palm 的完成畫面。從同一端點再跑一次驗證重連。若只需診斷 CMP 交握，可以改跑 `cargo run --example serial_handshake -- <端點> 30`。
 
 原版對照可改用 `pilot-xfer -p serial:/dev/pts/2 -l`，另從 Palm 發起一次同步。`--trace` 會記錄兩個方向的串列資料。使用可重設的測試工作階段與合成資料。
+
+### HandEra 330 實機
+
+實機使用 Palm OS 3.5.3，RS-232 接 Windows `COM8`，兩平台均以 `--max-baud 9600` 驗證。先讓 Palm HotSync Manager 釋放 `COM8`，Windows CLI 和 WSL2 橋接各自單獨使用該埠。
+
+- Windows 在原生 Windows 終端機執行 `cargo run --bin pilot-link -- list --port COM8 --max-baud 9600`。
+- Debian WSL2 在 Linux 裡建置並執行 CLI。讓 Windows 端的測試橋接以 9600 baud 原樣雙向轉送 `COM8` 的位元組至 Linux PTY，再執行 `cargo run --bin pilot-link -- list --port <橋接程式印出的 PTY> --max-baud 9600`。M3 使用的本機測試腳本為 `target/m3-wsl-com.py` 和 `target/m3-com-relay.py`，兩檔都屬於該次測試的本機素材。實際指令和結果見 [M3 實機驗證紀錄](../../doc/task/m3-read-only-hotsync.md#phase-03-雙平台模擬器與實機驗證)。
+
+從實機選 **Local → Direct Serial** 發起 HotSync，在兩個平台各確認列舉、正常結束和重連。Linux 的驗證目標是 WSL2 中建置的 CLI 能完成實機 HotSync。由 Linux 驅動直接控制實體 UART 屬於獨立的硬體相容性測試。
 
 ## Network HotSync
 
