@@ -9,6 +9,24 @@ fn malformed() -> io::Error {
     )
 }
 
+// The only century in the Palm epoch (1904–2040) is a leap year.
+fn month_lengths(year: u16) -> [u8; 12] {
+    [
+        31,
+        if year.is_multiple_of(4) { 29 } else { 28 },
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ]
+}
+
 // DLP dates are local calendar fields. Palm file timestamps count from 1904.
 fn timestamp(bytes: [u8; 8]) -> io::Result<u32> {
     // Palm OS leaves the remaining fields unspecified for a missing date.
@@ -25,20 +43,7 @@ fn timestamp(bytes: [u8; 8]) -> io::Result<u32> {
     {
         return Err(malformed());
     }
-    let months = [
-        31,
-        if year % 4 == 0 { 29 } else { 28 },
-        31,
-        30,
-        31,
-        30,
-        31,
-        31,
-        30,
-        31,
-        30,
-        31,
-    ];
+    let months = month_lengths(year);
     let index = usize::from(month - 1);
     if day == 0 || day > months[index] {
         return Err(malformed());
@@ -128,7 +133,7 @@ fn calendar(seconds: u32) -> [u8; 8] {
     let mut days = seconds / 86400;
     let mut year = 1904u16;
     loop {
-        let length = if year % 4 == 0 { 366 } else { 365 };
+        let length = if year.is_multiple_of(4) { 366 } else { 365 };
         if days < length {
             break;
         }
@@ -136,20 +141,7 @@ fn calendar(seconds: u32) -> [u8; 8] {
         year += 1;
     }
     let mut month = 1;
-    for length in [
-        31,
-        if year % 4 == 0 { 29 } else { 28 },
-        31,
-        30,
-        31,
-        30,
-        31,
-        31,
-        30,
-        31,
-        30,
-        31,
-    ] {
+    for length in month_lengths(year).map(u32::from) {
         if days < length {
             break;
         }

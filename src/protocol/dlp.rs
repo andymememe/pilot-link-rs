@@ -324,15 +324,9 @@ impl Database {
                     && (1..=0xffffff).contains(uid)
                     && *category < 16
                     && attributes & !0x50 == 0
-                    && data.len() <= 65535 - 14 =>
-                {
-                    ()
-                }
+                    && data.len() <= 65535 - 14 => {}
                 Item::Resource { kind, data, .. }
-                    if h.flags & 1 != 0 && kind == b"TEST" && data.len() <= 65535 - 16 =>
-                {
-                    ()
-                }
+                    if h.flags & 1 != 0 && kind == b"TEST" && data.len() <= 65535 - 16 => {}
                 _ => return Err(io::Error::other("unsupported or oversized synthetic item")),
             }
         }

@@ -28,3 +28,8 @@
 - Rust 1.100.1，Windows GNU 與 Debian 13.8 WSL2 PilotLinkM1 在根目錄分別執行 `cargo build --verbose`、`cargo test`、`cargo test --verbose` 全通過，兩平台各 20 項函式庫、5 項 CLI、0 項文件測試。Linux 使用 CARGO_TARGET_DIR=/tmp/pilot-link-m5-target。第一次 Windows 測試腳本誤將 test 拆為字元，改用字串陣列後確認兩套完整結果。變更檔 rustfmt 檢查通過。建置仍有既有警告。
 - Windows 首次 COM13 存取被拒。經使用者授權，確認 HotSync Manager 已退出、COM13 可正常開啟，未強制終止程序。Windows 單檔測試 target/m5-win-Er8f3r 通過。Linux 原版 pilot-xfer -i 與 -r 分別為 /tmp/pilot-link-m5.j7zg94pd、/tmp/pilot-link-m5.hh650rnr，兩者獨立讀回核對均通過。
 - 斷線後模擬器按取消並等待仍無法重連，畫面持續 Canceling。改在同一副本軟重設、保留 RAM，重連 list 與 fetch 舊庫成功。另以全新副本驗證重跑。待完成矩陣彙整、容量不足和批次復原。
+
+## 05 日曆轉換與最終建置
+
+- 合併檔案讀寫重複的月份天數表，移除兩個多餘的單位值。DLP 線路及錯誤處理不變。Windows `cargo test palm_file` 通過 3 項。兩平台再次執行 `cargo build --verbose`、`cargo test` 及 `cargo test --verbose`，各 25 項全部通過。Windows `cargo clippy --all-targets --message-format short` 退出 0，仍有既有警告。變更的四個 Rust 檔案通過 `rustfmt --check --edition 2024 src/protocol/dlp.rs src/protocol/padp.rs src/bin/pilot-link.rs src/palm_file.rs`。
+- 驗證沿用未改變的寫入與故障路徑。故障以副本中斷、按取消、抑制回應或回覆 Palm 空間不足狀態測試。待最後批次核對與範圍審查。
