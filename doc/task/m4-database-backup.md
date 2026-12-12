@@ -22,3 +22,10 @@ Status: Complete
 Status: Complete
 
 - Verification: `cargo test --lib palm_file` PASS。Windows GNU 驗證空庫、記錄及資源索引的獨立預期位元組、資訊區塊、日期與偏移溢位。待 CLI 串接及原版互讀。
+
+## Phase 04 CLI 與輸出保全
+
+Status: Complete
+
+- Verification: `cargo test --bin pilot-link` PASS。Windows 3 項通過。Linux 首次以 --output backup 遇到 empty path，對照 ./backup 可到交握。因單一名稱的 parent 是空路徑，現在對應到目前目錄。新測試 relative_directory_uses_current_parent 修正前在 Windows 以同一錯誤失敗，修正後通過。Linux 原入口已成功。
+- Verification: `node target/m4-final.cjs COM7 COM13` PASS。Verification: `python3 target/m4/multirun.py /tmp/pilot-link-m4-target/debug/pilot-link backup --port @PORT@ --output backup` PASS。兩平台同快照批次各 12 成功、2 略過，隨後 fetch M4Records、M4Resources 及 list 均退出 0。待完成保全、比對與交付檢查。

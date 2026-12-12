@@ -14,6 +14,21 @@ When the command is waiting, open HotSync on the handheld, select **Local → Di
 
 Use `--timeout-secs <seconds>` to change the timeout for the handshake and each DLP command from 30 seconds. Use `--max-baud <rate>` to cap the negotiated speed. The handshake starts at 9600 baud and the default upper limit is 115200 baud. Device and transport errors are reported on stderr with exit code 1. Invalid command-line arguments exit with code 2.
 
+## Fetch or back up RAM databases
+
+Choose a trusted, private parent directory on a local disk. Each command creates a **new** directory. Start Direct Serial HotSync as for `list` above. The same timeout and baud options apply.
+
+```sh
+cargo run --bin pilot-link -- fetch --port COM13 --name MemoDB --output ./memo-01
+cargo run --bin pilot-link -- backup --port /dev/pts/1 --output ./backup-01
+```
+
+`fetch` requires an exact, unique ASCII name (1–31 bytes). `backup` reads card 0 RAM, skipping Unsaved Preferences, system creators (`ppp_`, `u8EZ`, `PMHa`, `PMNe`, `Fnt1`, `modm`, `a68k`) and unsupported launchable PQA databases. It reports exclusions and counts. Both commands request read-only access **including private records**. Files are unencrypted. Protect incomplete directories just as carefully as successful backups.
+
+Record databases produce PDB files and resource databases produce PRC files. Filename bytes outside ASCII letters, digits, spaces, hyphens and underscores use %HH escapes. The original database name stays in the header. Reserved names, case collisions and linked parent directories are rejected. The reader supports classic DLP items up to 65535 bytes and up to 64 MiB of data per database. It preserves Palm calendar fields without applying the host time zone.
+
+Only use an output directory after a successful exit (0). Existing directories are never reused. A failed transfer exits with 1 and leaves a `.incomplete` marker alongside any partial data. Retry with a new directory. Keep other processes from changing the destination during transfer. Completion requires all file writes and a successful EndOfSync. This workflow does not install or restore data.
+
 ## Build and test
 
 From the repository root, run the same commands used by CI.

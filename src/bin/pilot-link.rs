@@ -1,17 +1,22 @@
 use std::{
+    collections::HashSet,
     env,
+    fs::{self, File},
     io::{self, Write},
+    path::{Path, PathBuf},
     process::ExitCode,
     time::Duration,
 };
 
+use pilot_link::palm_file::write_database;
 use pilot_link::protocol::{dlp::Inventory, serial::SerialSession};
 
-const USAGE: &str =
-    "Usage: pilot-link list --port <serial port> [--timeout-secs <seconds>] [--max-baud <rate>]";
+const USAGE: &str = "Usage: pilot-link (list | fetch --name <database> --output <new-dir> | backup --output <new-dir>) --port <serial port> [--timeout-secs <seconds>] [--max-baud <rate>]";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
 struct Options {
+    output: Option<PathBuf>,
+    name: Option<String>,
     port: String,
     timeout: Duration,
     max_baud: Option<u32>,
@@ -24,8 +29,8 @@ fn main() -> ExitCode {
             println!("{USAGE}");
             ExitCode::SUCCESS
         }
-        Some("list") => match options(arguments) {
-            Ok(options) => match list(options) {
+        Some(command @ ("list" | "fetch" | "backup")) => match options(command, arguments) {
+            Ok(options) => match run(options) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
                     eprintln!("{error}");
@@ -34,7 +39,7 @@ fn main() -> ExitCode {
             },
             Err(message) => usage_error(message),
         },
-        _ => usage_error("expected the list command"),
+        _ => usage_error("expected list, fetch or backup"),
     }
 }
 
@@ -43,12 +48,35 @@ fn usage_error(message: &str) -> ExitCode {
     ExitCode::from(2)
 }
 
-fn options(mut arguments: impl Iterator<Item = String>) -> Result<Options, &'static str> {
+fn options(
+    command: &str,
+    mut arguments: impl Iterator<Item = String>,
+) -> Result<Options, &'static str> {
+    let mut output = None;
+    let mut name = None;
     let mut port = None;
     let mut timeout = None;
     let mut max_baud = None;
     while let Some(option) = arguments.next() {
         match option.as_str() {
+            "--output" if command != "list" && output.is_none() => {
+                output = Some(PathBuf::from(
+                    arguments
+                        .next()
+                        .filter(|v| !v.is_empty() && !v.starts_with('-'))
+                        .ok_or("--output requires a new directory")?,
+                ));
+            }
+            "--name" if command == "fetch" && name.is_none() => {
+                name = Some(
+                    arguments
+                        .next()
+                        .filter(|v| {
+                            !v.is_empty() && v.len() <= 31 && v.is_ascii() && !v.starts_with("--")
+                        })
+                        .ok_or("--name requires an exact ASCII database name (1-31 bytes)")?,
+                );
+            }
             "--port" if port.is_none() => {
                 port = arguments
                     .next()
@@ -76,26 +104,82 @@ fn options(mut arguments: impl Iterator<Item = String>) -> Result<Options, &'sta
             _ => return Err("unexpected or repeated option"),
         }
     }
+    if command != "list" && output.is_none() {
+        return Err("--output is required");
+    }
+    if command == "fetch" && name.is_none() {
+        return Err("--name is required");
+    }
     Ok(Options {
+        output,
+        name,
         port: port.ok_or("--port is required")?,
         timeout: timeout.unwrap_or(DEFAULT_TIMEOUT),
         max_baud,
     })
 }
 
-fn list(
+fn run(
     Options {
+        output,
+        name,
         port,
         timeout,
         max_baud,
     }: Options,
 ) -> Result<(), String> {
-    eprintln!("Waiting for Direct Serial HotSync on {port}");
-    let session = match max_baud {
-        Some(rate) => SerialSession::accept_with_max_baud(&port, timeout, rate),
-        None => SerialSession::accept(&port, timeout),
+    let directory = output
+        .as_deref()
+        .map(new_directory)
+        .transpose()
+        .map_err(|e| format!("Cannot create backup directory: {e}"))?;
+    let connect = || {
+        eprintln!("Waiting for Direct Serial HotSync on {port}");
+        match max_baud {
+            Some(rate) => SerialSession::accept_with_max_baud(&port, timeout, rate),
+            None => SerialSession::accept(&port, timeout),
+        }
+        .map_err(|error| format!("Serial handshake on {port}: {error}"))
+    };
+    if let Some(dir) = directory {
+        let mut saved = 0;
+        let mut skipped = 0;
+        let mut used = HashSet::new();
+        let result = connect().and_then(|session| {
+            session
+                .retrieve(
+                    timeout,
+                    name.as_deref().map(str::as_bytes),
+                    |db| {
+                        let file = filename(&db.header.info.name, db.header.flags & 1 != 0)?;
+                        if !used.insert(file.to_ascii_lowercase()) {
+                            return Err(io::Error::other("filename collision"));
+                        }
+                        verify_directory(&dir)?;
+                        let mut out = File::create_new(dir.join(&file))?;
+                        write_database(&mut out, db)?;
+                        out.sync_all()?;
+                        saved += 1;
+                        println!("Saved {file}");
+                        Ok(())
+                    },
+                    |name, reason| {
+                        skipped += 1;
+                        println!("Skipped {}: {reason}", display_bytes(name));
+                    },
+                )
+                .map_err(|e| e.to_string())
+        });
+        complete(&dir, result).map_err(|e| {
+            format!(
+                "Incomplete backup in {}: {e} ({saved} saved, {skipped} skipped, 1 failure)",
+                dir.display()
+            )
+        })?;
+        println!("HotSync complete. {saved} saved, {skipped} skipped, 0 failures.");
+        return Ok(());
     }
-    .map_err(|error| format!("Serial handshake on {port}: {error}"))?;
+    let session = connect()?;
     let inventory = session
         .list_ram_databases(timeout)
         .map_err(|error| error.to_string())?;
@@ -143,4 +227,120 @@ fn display_bytes(bytes: &[u8]) -> String {
         }
     }
     value
+}
+
+const MARKER: &str = ".incomplete";
+
+fn verify_directory(path: &Path) -> io::Result<()> {
+    for ancestor in path.ancestors() {
+        let meta = ancestor.symlink_metadata()?;
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if meta.file_attributes() & 0x400 != 0 {
+                return Err(io::Error::other("reparse point in output path"));
+            }
+        }
+        if !meta.is_dir() {
+            return Err(io::Error::other("expected a directory without links"));
+        }
+    }
+    Ok(())
+}
+
+fn output_parent(path: &Path) -> io::Result<PathBuf> {
+    std::path::absolute(
+        path.parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new(".")),
+    )
+}
+
+fn new_directory(path: &Path) -> io::Result<PathBuf> {
+    let leaf = path
+        .file_name()
+        .ok_or_else(|| io::Error::other("invalid directory name"))?;
+    let parent = output_parent(path)?;
+    verify_directory(&parent)?;
+    let dir = parent.canonicalize()?.join(leaf);
+    let builder = &mut fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(&dir)?;
+    verify_directory(&dir)?;
+    File::create_new(dir.join(MARKER))?.sync_all()?;
+    Ok(dir)
+}
+
+fn complete(dir: &Path, result: Result<(), String>) -> Result<(), String> {
+    result?;
+    verify_directory(dir)
+        .and_then(|_| fs::remove_file(dir.join(MARKER)))
+        .map_err(|e| e.to_string())
+}
+
+fn filename(name: &[u8], resource: bool) -> io::Result<String> {
+    let mut base = String::new();
+    for &b in name {
+        if b.is_ascii_alphanumeric() || matches!(b, b' ' | b'-' | b'_') {
+            base.push(b as char)
+        } else {
+            base.push_str(&format!("%{b:02X}"))
+        }
+    }
+    let key = base.trim().to_ascii_uppercase();
+    if key.is_empty()
+        || matches!(key.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (key.len() == 4
+            && (key.starts_with("COM") || key.starts_with("LPT"))
+            && key.as_bytes()[3].is_ascii_digit())
+    {
+        return Err(io::Error::other("reserved filename"));
+    }
+    base.push_str(if resource { ".prc" } else { ".pdb" });
+    Ok(base)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn preserves_previous_backup_and_marks_failures() {
+        let dir = std::env::temp_dir().canonicalize().unwrap().join(format!(
+            "pilot-m4-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let dir = new_directory(&dir).unwrap();
+        for error in ["write failed", "EndOfSync failed"] {
+            assert!(complete(&dir, Err(error.into())).is_err());
+            assert!(dir.join(MARKER).exists());
+        }
+        complete(&dir, Ok(())).unwrap();
+        assert!(new_directory(&dir).is_err());
+        assert!(!dir.join(MARKER).exists());
+        fs::remove_dir(dir).unwrap();
+    }
+    #[test]
+    fn relative_directory_uses_current_parent() {
+        assert_eq!(
+            output_parent(Path::new("backup")).unwrap(),
+            std::env::current_dir().unwrap()
+        );
+    }
+    #[test]
+    fn encodes_untrusted_names() {
+        assert_eq!(
+            filename(b"../x\\%\xff", false).unwrap(),
+            "%2E%2E%2Fx%5C%25%FF.pdb"
+        );
+        assert!(filename(b"cOm1", true).is_err());
+        assert!(filename(b"NUL ", true).is_err());
+    }
 }
