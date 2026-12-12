@@ -11,32 +11,38 @@ use super::{
 };
 
 pub(super) const INITIAL_BAUD: u32 = 9600;
+const DEFAULT_MAX_BAUD: u32 = 115200;
 
 /// An established CMP session, holding the serial port until closed or dropped.
 pub struct SerialSession {
-    _port: Box<dyn SerialPort>,
+    pub(super) link: Link,
     baud_rate: u32,
 }
 
 impl SerialSession {
     /// Waits for a handheld to initiate an SLP/PADP/CMP handshake at 9600 baud.
     pub fn accept(port: &str, timeout: Duration) -> io::Result<Self> {
-        let deadline = Instant::now().checked_add(timeout).ok_or_else(|| {
-            io::Error::new(io::ErrorKind::InvalidInput, "serial timeout is too large")
-        })?;
-        remaining(deadline)?;
+        Self::accept_with_max_baud(port, timeout, DEFAULT_MAX_BAUD)
+    }
+
+    /// Accepts HotSync and negotiates the highest supported rate within both endpoints' limits.
+    pub fn accept_with_max_baud(port: &str, timeout: Duration, max_baud: u32) -> io::Result<Self> {
+        if max_baud < INITIAL_BAUD {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "maximum baud must be at least 9600",
+            ));
+        }
+        let deadline = deadline_after(timeout)?;
         let mut link = Link {
             port: serialport::new(port, INITIAL_BAUD).open()?,
             reader: FrameReader::default(),
         };
-        let baud_rate = cmp::accept(&mut link, deadline)?;
+        let baud_rate = cmp::accept(&mut link, max_baud, deadline)?;
         link.port.set_baud_rate(baud_rate)?;
         // Give the handheld time to switch its UART before the session is used.
         std::thread::sleep(Duration::from_millis(50));
-        Ok(Self {
-            _port: link.port,
-            baud_rate,
-        })
+        Ok(Self { link, baud_rate })
     }
 
     pub fn baud_rate(&self) -> u32 {
@@ -107,6 +113,14 @@ impl Read for SerialRead<'_> {
         self.port.set_timeout(remaining(self.deadline)?)?;
         self.port.read(bytes)
     }
+}
+
+pub(super) fn deadline_after(timeout: Duration) -> io::Result<Instant> {
+    let deadline = Instant::now().checked_add(timeout).ok_or_else(|| {
+        io::Error::new(io::ErrorKind::InvalidInput, "serial timeout is too large")
+    })?;
+    remaining(deadline)?;
+    Ok(deadline)
 }
 
 fn remaining(deadline: Instant) -> io::Result<Duration> {
