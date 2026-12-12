@@ -27,6 +27,7 @@ Status: Complete
 
 ## Phase 03 雙平台模擬器與實機驗證
 
+- 使用者確認 Linux 日常回歸使用 Debian WSL2 的 CloudpilotEmu，實機驗收採 Linux 建置經 WSL2 PTY 橋接至 Windows COM8。Windows 模擬器指定使用 SerialLoom 虛擬 COM 配對，等使用者回家自行安裝，驗證後保留供後續測試。文件修訂起點為 `f6eb4f41c162ef2f6f18726da2731a0b34a21701`。本輪更新 M3 計畫、進度紀錄、根目錄 README、Palm OS 工具 README 和既有本機 `status.md`。
 - Debian 13.8 WSL2／CloudpilotEmu 2.3.0／HandEra 330／Palm OS 3.5.2。以 CLI 完成兩次同步，同一 PTY 可重連。Palm 顯示 `HotSync operation complete.`。Verification: `python3 target/m3-compare.py /tmp/pilot-link-m3.zrc9h4i3 /tmp/pilot-link-m3.b33xxt2m` PASS。與原版逐欄核對 ROM `03523000`、DLP 1.2 及 12 筆資料庫的名稱、type、creator，兩次均一致。端點追蹤確認每輪只有 `ReadSysInfo`、`OpenConduit`、`ReadDBList`（兩次）及 `EndOfSync`，並收到 `EndOfSync` 成功回應。
 - 同一模擬器工作階段在 `OpenConduit` 送達前點 Palm 的 Cancel。Palm 送出 PADP Abort，交易 `ff`，內容 `08 00 00 00`。修正前 CLI 等到 ACK 逾時；修正後 CLI 回報 `OpenConduit: Palm cancelled HotSync`，退出碼 1。保留測試畫面、追蹤及輸出於 WSL2 的 `/tmp/pilot-link-m3.zdh6gk_e`（修正前）和 `/tmp/pilot-link-m3.ag_2jf42`（修正後）。
 - Windows 實機診斷確認 COM8 為 AX99100 PCIe 實體埠。115200 baud 及 57600 baud 都收到 CMP ACK，Windows 讀回已設定的新速率，之後三次 `ReadSysInfo` 均未收到任何串列回應。控管其餘條件並維持初始 9600 baud 後，同一台 HandEra 330 從第一個 DLP 命令到 `EndOfSync` 均成功，包含多頁及分段的資料庫回應。證據支持本機使用 9600，鮑率切換後失去通訊的底層原因仍待確認。
@@ -39,8 +40,8 @@ Status: Complete
 | 環境 | 結果 |
 | --- | --- |
 | Debian WSL2／CloudpilotEmu 2.3.0／HandEra 330／Palm OS 3.5.2 | PASS。兩次完成、原版資料比對、取消及重連。 |
-| Windows GNU／CloudpilotEmu 2.3.0／HandEra 330／Palm OS 3.5.2 | `UNVERIFIED`。沒有可用的雙向 COM 配對，使用者同意暫留未驗證。 |
+| Windows GNU／CloudpilotEmu 2.3.0／HandEra 330／Palm OS 3.5.2 | `UNVERIFIED`。等使用者回家安裝 SerialLoom 後，經虛擬 COM 配對測試完整唯讀 HotSync 與重連。 |
 | Windows GNU／HandEra 330／Palm OS 3.5.3／COM8，9600 baud | PASS。CLI 完成、重連及原版資料比對通過。使用者確認另外重跑一次的 Palm 完成畫面。 |
-| Debian WSL2／HandEra 330／Palm OS 3.5.3／PTY 橋接至 COM8，9600 baud | CLI 兩次完成、重連及原版資料比對通過。使用者確認其中一次的 Palm 完成畫面。原生 Linux 實體串列埠 `UNVERIFIED`，WSL2 未呈現 PCIe 串列卡。 |
+| Debian WSL2／HandEra 330／Palm OS 3.5.3／PTY 橋接至 COM8，9600 baud | PASS。CLI 兩次完成、重連及原版資料比對通過。使用者確認其中一次的 Palm 完成畫面。 |
 
-技術驗證仍有上述缺項，里程碑待驗收。依專案流程，PR 在里程碑驗收後提交。
+原生 Linux 驅動直接控制 AX99100 仍為 `UNVERIFIED`，屬於獨立的硬體相容性測試。M3 矩陣剩 Windows 模擬器待驗證，里程碑待驗收。依專案流程，PR 在里程碑驗收後提交。

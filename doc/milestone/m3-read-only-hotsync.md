@@ -10,10 +10,10 @@
 
 ## 核准關卡
 
-- 使用者於 2026-12-12 選定收藏中的 HandEra 330 搭配實體串列埠，供 Windows 與 Linux 的 Direct Serial HotSync 驗證。使用者以 Palm 原廠 HotSync Manager 在 Windows 測試一次後，將實機端點修正為 `COM8`。診斷從實機讀得 Palm OS 3.5.3，並在 9600 baud 完成同步。使用者於同日核准將實機矩陣修訂為 3.5.3、加入 `--max-baud 9600` 並擴充實作路徑以包含 CMP。Linux tty 端點仍待確認。尚未實測的組合維持 `UNVERIFIED`。
+- 使用者於 2026-12-12 選定收藏中的 HandEra 330 搭配實體串列埠，供 Windows 與 Linux 的 Direct Serial HotSync 驗證。使用者以 Palm 原廠 HotSync Manager 在 Windows 測試一次後，將實機端點修正為 `COM8`。診斷從實機讀得 Palm OS 3.5.3，並在 9600 baud 完成同步。使用者於同日核准將實機矩陣修訂為 3.5.3、加入 `--max-baud 9600` 並擴充實作路徑以包含 CMP。尚未實測的組合維持 `UNVERIFIED`。
 - 核准的實作路徑為 `src/protocol/serial.rs`、`src/protocol/padp.rs`、`src/protocol/dlp.rs`、`src/protocol/cmp.rs`、`src/bin/pilot-link.rs`、`README.md` 和 `doc/task/m3-read-only-hotsync.md`。協定回歸測試放在對應 Rust 模組。保留 `SerialSession::accept`、`baud_rate`、`close` 及 M2 範例的既有呼叫方式和預設鮑率協商上限。若查證後需要調整其他路徑或增加相依套件，先確認必要性並補核准。
-- Windows 模擬器驗證需要可用的雙向虛擬 COM 配對。M2 的 SerialLoom 和暫用驅動已移除。若現有環境沒有可用配對，另行核准主機變更與復原計畫後才執行。涉及驅動安裝、卸載及主機復原的工作採用 `high-risk-development` 與 `verification-gate`，並記錄安裝前後的裝置、服務及驅動差異。
-- 使用者核准以 Debian WSL2 PTY 暫時橋接 Windows `COM8` 進行 Linux 實機流程，並將原生 Linux 實體串列端點另記為 `UNVERIFIED`。使用者也核准保留原版長格式 PADP 的失敗結果，再僅轉換原版要求的 PADP 標頭，對照同一實機上的資料。Windows 模擬器在取得配對前暫列 `UNVERIFIED`。
+- 使用者選定 SerialLoom 提供 Windows 模擬器的雙向虛擬 COM 配對，以 M2 測過的 v0.5.0 x64 為基準。等使用者回家後自行安裝，驗證後保留 SerialLoom 和配對供後續測試。M3 Windows 模擬器在安裝後完成整套唯讀 HotSync 前維持 `UNVERIFIED`。若後續由代理執行涉及驅動的主機變更，依 `high-risk-development` 與 `verification-gate` 辦理，並記錄安裝前後的裝置、服務及驅動差異。
+- 使用者核准以 Debian WSL2 的 CloudpilotEmu 做日常回歸，並以 Debian WSL2 的 Linux CLI 經 PTY 橋接至 Windows `COM8` 做實機驗證。Linux 驗收以 Linux 建置能完整執行 HotSync 為準，原生 Linux 驅動直接控制實體串列埠屬於獨立的硬體相容性測試。使用者也核准保留原版長格式 PADP 的失敗結果，再僅轉換原版要求的 PADP 標頭，對照同一實機上的資料。
 
 ## 核准後的執行順序
 
@@ -24,7 +24,7 @@
 
 ## 驗收條件
 
-- 在 Windows 與 Linux 分別以同一個 CLI 和 Direct Serial 實機發起同步，可取得系統資訊、完整列出第 0 張卡的 RAM 資料庫，並讓 Palm 顯示同步完成。CLI 只在收到成功的 `EndOfSync` 回應後回報成功，結束後可以用同一端點再次完成同步。
+- 在 Windows 直接開啟 `COM8`，在 Debian WSL2 用 Linux 建置經 PTY 橋接同一個 `COM8`，分別從 Direct Serial 實機發起同步。兩平台皆可取得系統資訊、完整列出第 0 張卡的 RAM 資料庫，並讓 Palm 顯示同步完成。CLI 只在收到成功的 `EndOfSync` 回應後回報成功，結束後可以用同一端點再次完成同步。
 - 使用同一機型、Palm OS 及資料基線比對 pilot-link 0.12.5。Rust 的 ROM／DLP 資訊符合原版所讀得的欄位，資料庫名稱與數量符合 `pilot-xfer -l`，展示的 type 和 creator 與原版回應資料一致。核對握手後的命令紀錄，確認 Rust 僅送出核准範圍內的 DLP 命令。
 - 裝置取消、逾時、斷線或無效回應可辨識為失敗。CLI 回傳非零退出碼並釋放端點，後續正常 HotSync 可完成。途中停止的列舉不回報成功。
 
@@ -40,8 +40,8 @@
 
 | 主機環境 | Palm 環境 | 機型 | Palm OS | 必測流程 |
 | --- | --- | --- | --- | --- |
-| Windows GNU | CloudpilotEmu 2.3.0 | HandEra 330 | 3.5.2 | Local／Direct Serial 經虛擬 COM 讀取系統資訊、完整列舉、結束及重連。 |
-| Debian Linux（WSL2） | CloudpilotEmu 2.3.0 | HandEra 330 | 3.5.2 | Local／Direct Serial 經 Linux PTY 讀取系統資訊、完整列舉、結束及重連。 |
+| Windows GNU | CloudpilotEmu 2.3.0 | HandEra 330 | 3.5.2 | Local／Direct Serial 經 SerialLoom 虛擬 COM 配對讀取系統資訊、完整列舉、結束及重連。待使用者回家安裝。 |
+| Debian Linux（WSL2） | CloudpilotEmu 2.3.0 | HandEra 330 | 3.5.2 | 日常回歸。Local／Direct Serial 經 Linux PTY 讀取系統資訊、完整列舉、結束及重連。 |
 | Windows GNU | 實機，RS-232 接 `COM8` | HandEra 330 | 3.5.3 | 同一 CLI 以 `--max-baud 9600` 完整執行唯讀 HotSync 並與原版對照。 |
 | Debian Linux（WSL2） | 實機，Linux PTY 暫時橋接至實體 RS-232 `COM8` | HandEra 330 | 3.5.3 | 同一 CLI 以 `--max-baud 9600` 完整執行唯讀 HotSync 並與原版對照。 |
 
