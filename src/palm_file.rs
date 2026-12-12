@@ -11,7 +11,8 @@ fn malformed() -> io::Error {
 
 // DLP dates are local calendar fields. Palm file timestamps count from 1904.
 fn timestamp(bytes: [u8; 8]) -> io::Result<u32> {
-    if bytes == [0; 8] {
+    // Palm OS leaves the remaining fields unspecified for a missing date.
+    if bytes[..2] == [0, 0] {
         return Ok(0);
     }
     let [hi, lo, month, day, hour, minute, second, _] = bytes;
@@ -276,6 +277,13 @@ pub fn read_database(bytes: &[u8]) -> io::Result<Database> {
 mod tests {
     use super::*;
     use crate::protocol::dlp::{DatabaseInfo, Header};
+
+    #[test]
+    fn zero_year_means_no_date_even_with_residual_fields() {
+        assert_eq!(timestamp([0; 8]).unwrap(), 0);
+        assert_eq!(timestamp([0, 0, 0, 0, 0, 0, 5, 0x43]).unwrap(), 0);
+        assert!(timestamp([7, 234, 0, 0, 0, 0, 5, 0x43]).is_err());
+    }
 
     #[test]
     fn writes_both_indexes_and_optional_blocks() {

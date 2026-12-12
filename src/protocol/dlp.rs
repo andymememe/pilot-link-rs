@@ -13,6 +13,11 @@ use super::{
 const READ_SYS_INFO: u8 = 0x12;
 const READ_DB_LIST: u8 = 0x16;
 const OPEN_DB: u8 = 0x17;
+const CREATE_DB: u8 = 0x18;
+const WRITE_APP: u8 = 0x1c;
+const WRITE_SORT: u8 = 0x1e;
+const WRITE_RECORD: u8 = 0x21;
+const WRITE_RESOURCE: u8 = 0x24;
 const CLOSE_DB: u8 = 0x19;
 const APP: u8 = 0x1b;
 const SORT: u8 = 0x1d;
@@ -119,8 +124,12 @@ impl SerialSession {
     /// Check synthetic input and card 0 inventory without creating anything.
     pub fn preflight(mut self, timeout: Duration, databases: &[Database]) -> io::Result<()> {
         let mut request = self.requests(timeout);
-        preflight(&mut request, databases)?;
-        finish(&mut request).map_err(io::Error::other)
+        install_batch(&mut request, databases, false)
+    }
+
+    /// Create only absent synthetic databases, checking each one before proceeding.
+    pub fn install(mut self, timeout: Duration, databases: &[Database]) -> io::Result<()> {
+        install_batch(&mut self.requests(timeout), databases, true)
     }
 
     /// Read selected RAM databases one at a time. A successful return includes EndOfSync.
@@ -186,6 +195,11 @@ fn enumerate(request: &mut Request<'_>) -> Result<(SystemInfo, Vec<Header>), Err
     let system = system_info(&response(READ_SYS_INFO, &info)?)?;
     expect_no_arguments(OPEN_CONDUIT, &request(OPEN_CONDUIT, &[])?)?;
 
+    let entries = database_list(request, &system)?;
+    Ok((system, entries))
+}
+
+fn database_list(request: &mut Request<'_>, system: &SystemInfo) -> Result<Vec<Header>, Error> {
     let flags = if system.dlp_version >= Some((1, 2)) {
         RAM_DATABASES | BATCH
     } else {
@@ -217,7 +231,7 @@ fn enumerate(request: &mut Request<'_>) -> Result<(SystemInfo, Vec<Header>), Err
         more = has_more;
     }
 
-    Ok((system, databases))
+    Ok(databases)
 }
 
 #[derive(Debug)]
@@ -256,7 +270,7 @@ pub struct Database {
     pub items: Vec<Item>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum Item {
     Record {
         uid: u32,
@@ -323,7 +337,42 @@ impl Database {
     }
 }
 
-fn preflight(request: &mut Request<'_>, databases: &[Database]) -> io::Result<()> {
+fn install_batch(request: &mut Request<'_>, databases: &[Database], apply: bool) -> io::Result<()> {
+    let system = match preflight(request, databases) {
+        Ok(system) => system,
+        Err(e) => {
+            if e.get_ref()
+                .and_then(|v| v.downcast_ref::<Error>())
+                .is_none()
+            {
+                let _ = finish(request);
+            }
+            return Err(io::Error::other(format!(
+                "preflight rejected, {} not started: {e}",
+                databases.len()
+            )));
+        }
+    };
+    if apply {
+        for (index, db) in databases.iter().enumerate() {
+            if let Err(e) = create_and_verify(request, &system, db) {
+                return Err(io::Error::other(format!(
+                    "{index} verified, {} possibly partial, {} not started: {e}",
+                    String::from_utf8_lossy(&db.header.info.name),
+                    databases.len() - index - 1
+                )));
+            }
+        }
+    }
+    finish(request).map_err(|e| {
+        io::Error::other(format!(
+            "{} verified, session completion unknown: {e}",
+            if apply { databases.len() } else { 0 }
+        ))
+    })
+}
+
+fn preflight(request: &mut Request<'_>, databases: &[Database]) -> io::Result<SystemInfo> {
     let (system, entries) = enumerate(request).map_err(io::Error::other)?;
     if system.rom_version != 0x03523000 || system.dlp_version != Some((1, 2)) {
         return Err(io::Error::other("expected Palm OS 3.5.2 with DLP 1.2"));
@@ -343,6 +392,90 @@ fn preflight(request: &mut Request<'_>, databases: &[Database]) -> io::Result<()
                 String::from_utf8_lossy(&db.header.info.name)
             )));
         }
+    }
+    Ok(system)
+}
+
+fn write_contents(request: &mut Request<'_>, handle: u8, db: &Database) -> Result<(), Error> {
+    for (command, block) in [(WRITE_APP, &db.app), (WRITE_SORT, &db.sort)] {
+        if !block.is_empty() {
+            let mut args = vec![handle, 0];
+            args.extend((block.len() as u16).to_be_bytes());
+            args.extend(block);
+            expect_no_arguments(command, &request(command, &args)?)?;
+        }
+    }
+    for item in &db.items {
+        match item {
+            Item::Record {
+                uid,
+                attributes,
+                category,
+                data,
+            } => {
+                let mut args = vec![handle, 0x80];
+                args.extend(uid.to_be_bytes());
+                args.extend([*attributes, *category]);
+                args.extend(data);
+                let reply = request(WRITE_RECORD, &args)?;
+                if one(WRITE_RECORD, &reply)? != uid.to_be_bytes() {
+                    return Err(invalid(WRITE_RECORD, "record UID changed"));
+                }
+            }
+            Item::Resource { kind, id, data } => {
+                let mut args = vec![handle, 0];
+                args.extend(kind);
+                args.extend(id.to_be_bytes());
+                args.extend((data.len() as u16).to_be_bytes());
+                args.extend(data);
+                expect_no_arguments(WRITE_RESOURCE, &request(WRITE_RESOURCE, &args)?)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn create_and_verify(
+    request: &mut Request<'_>,
+    system: &SystemInfo,
+    db: &Database,
+) -> Result<(), Error> {
+    let h = &db.header;
+    let mut args = h.info.creator.to_vec();
+    args.extend(h.info.database_type);
+    args.extend([0, 0]);
+    args.extend(h.flags.to_be_bytes());
+    args.extend(h.version.to_be_bytes());
+    args.extend(&h.info.name);
+    args.push(0);
+    let reply = request(CREATE_DB, &args)?;
+    let &[handle] = one(CREATE_DB, &reply)? else {
+        return Err(invalid(CREATE_DB, "expected handle"));
+    };
+    let written = write_contents(request, handle, db);
+    // After a transport failure the transaction may still be outstanding.
+    if matches!(written, Err(Error::Transport { .. })) {
+        return written;
+    }
+    let closed = request(CLOSE_DB, &[handle]).and_then(|r| expect_no_arguments(CLOSE_DB, &r));
+    written?;
+    closed?;
+    let mut entries = database_list(request, system)?
+        .into_iter()
+        .filter(|e| e.info.name == h.info.name);
+    let entry = entries
+        .next()
+        .ok_or_else(|| invalid(READ_DB_LIST, "missing new database"))?;
+    if entries.next().is_some()
+        || entry.info != h.info
+        || entry.version != h.version
+        || entry.flags & !0x8002 != h.flags
+    {
+        return Err(invalid(READ_DB_LIST, "database metadata mismatch"));
+    }
+    let copy = read_db(request, entry)?;
+    if copy.app != db.app || copy.sort != db.sort || copy.items != db.items {
+        return Err(invalid(CREATE_DB, "read-back contents differ"));
     }
     Ok(())
 }
@@ -471,6 +604,12 @@ fn read_part(
 fn encode(command: u8, argument: &[u8]) -> Vec<u8> {
     if argument.is_empty() {
         return vec![command, 0];
+    }
+    if argument.len() > 255 {
+        let mut bytes = vec![command, 1, 0xa0, 0];
+        bytes.extend((argument.len() as u16).to_be_bytes());
+        bytes.extend(argument);
+        return bytes;
     }
     // ReadRecord by index uses the second request argument ID.
     let mut bytes = vec![
@@ -633,6 +772,11 @@ fn command_name(command: u8) -> &'static str {
         READ_SYS_INFO => "ReadSysInfo",
         READ_DB_LIST => "ReadDBList",
         OPEN_DB => "OpenDB",
+        CREATE_DB => "CreateDB",
+        WRITE_APP => "WriteAppBlock",
+        WRITE_SORT => "WriteSortBlock",
+        WRITE_RECORD => "WriteRecord",
+        WRITE_RESOURCE => "WriteResource",
         CLOSE_DB => "CloseDB",
         OPEN_INFO => "ReadOpenDBInfo",
         APP => "ReadAppBlock",
@@ -843,5 +987,60 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.to_string().contains("already exists"));
+    }
+
+    #[test]
+    fn write_encodings_and_no_retry_after_uncertain_result() {
+        let mut bytes = [0; 80];
+        bytes[..2].copy_from_slice(b"M5");
+        bytes[60..68].copy_from_slice(b"DATAM5aa");
+        let mut db = crate::palm_file::read_database(&bytes).unwrap();
+        db.app = vec![1, 2];
+        db.sort = vec![3];
+        db.items.push(Item::Record {
+            uid: 42,
+            attributes: 0,
+            category: 1,
+            data: vec![5; 256],
+        });
+        let mut steps = [CREATE_DB, WRITE_APP, WRITE_SORT, WRITE_RECORD].into_iter();
+        let err = create_and_verify(
+            &mut |cmd, arg| {
+                assert_eq!(Some(cmd), steps.next());
+                match cmd {
+                    CREATE_DB => {
+                        assert_eq!(arg, b"M5aaDATA\0\0\0\0\0\0M5\0");
+                        Ok(vec![0x98, 1, 0, 0, 0x20, 1, 4])
+                    }
+                    WRITE_APP => {
+                        assert_eq!(arg, [4, 0, 0, 2, 1, 2]);
+                        Ok(vec![0x9c, 0, 0, 0])
+                    }
+                    WRITE_SORT => {
+                        assert_eq!(arg, [4, 0, 0, 1, 3]);
+                        Ok(vec![0x9e, 0, 0, 0])
+                    }
+                    WRITE_RECORD => {
+                        assert_eq!(
+                            &encode(cmd, arg)[..14],
+                            &[0x21, 1, 0xa0, 0, 1, 8, 4, 0x80, 0, 0, 0, 42, 0, 1]
+                        );
+                        Err(Error::Transport {
+                            command: "WriteRecord",
+                            source: io::ErrorKind::TimedOut.into(),
+                        })
+                    }
+                    _ => unreachable!(),
+                }
+            },
+            &SystemInfo {
+                rom_version: 0,
+                dlp_version: None,
+            },
+            &db,
+        )
+        .unwrap_err();
+        assert!(matches!(err, Error::Transport { .. }));
+        assert!(steps.next().is_none());
     }
 }

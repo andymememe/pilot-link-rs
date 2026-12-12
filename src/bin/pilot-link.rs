@@ -20,6 +20,7 @@ const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 struct Options {
     input: Option<PathBuf>,
     batch: bool,
+    apply: bool,
     output: Option<PathBuf>,
     name: Option<String>,
     port: String,
@@ -60,6 +61,7 @@ fn options(
     mut arguments: impl Iterator<Item = String>,
 ) -> Result<Options, &'static str> {
     let importing = matches!(command, "install" | "restore");
+    let mut apply = false;
     let mut input = None;
     let mut output = None;
     let mut name = None;
@@ -68,6 +70,7 @@ fn options(
     let mut max_baud = None;
     while let Some(option) = arguments.next() {
         match option.as_str() {
+            "--apply" if importing && !apply => apply = true,
             "--input" if importing && input.is_none() => {
                 input = Some(PathBuf::from(
                     arguments
@@ -132,6 +135,7 @@ fn options(
     }
     Ok(Options {
         input,
+        apply,
         batch: command == "restore",
         output,
         name,
@@ -144,6 +148,7 @@ fn options(
 fn run(
     Options {
         input,
+        apply,
         batch,
         output,
         name,
@@ -174,10 +179,18 @@ fn run(
                 db.items.len()
             );
         }
-        connect()?
-            .preflight(timeout, &databases)
-            .map_err(|e| e.to_string())?;
-        println!("Preflight complete. No writes.");
+        let session = connect()?;
+        if apply {
+            session
+                .install(timeout, &databases)
+                .map_err(|e| e.to_string())?;
+            println!("HotSync complete. {} verified.", databases.len());
+        } else {
+            session
+                .preflight(timeout, &databases)
+                .map_err(|e| e.to_string())?;
+            println!("Preflight complete. No writes.");
+        }
         return Ok(());
     }
     if let Some(dir) = directory {
