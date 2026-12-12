@@ -12,6 +12,13 @@ use super::{
 
 const READ_SYS_INFO: u8 = 0x12;
 const READ_DB_LIST: u8 = 0x16;
+const OPEN_DB: u8 = 0x17;
+const CLOSE_DB: u8 = 0x19;
+const APP: u8 = 0x1b;
+const SORT: u8 = 0x1d;
+const RECORD: u8 = 0x20;
+const RESOURCE: u8 = 0x23;
+const OPEN_INFO: u8 = 0x2b;
 const OPEN_CONDUIT: u8 = 0x2e;
 const END_OF_SYNC: u8 = 0x2f;
 const NOT_FOUND: u16 = 5;
@@ -86,8 +93,15 @@ impl SerialSession {
     /// Reads system information and RAM database metadata for card 0, and ends HotSync.
     /// Each command has its own timeout. The port is released on success or failure.
     pub fn list_ram_databases(mut self, timeout: Duration) -> Result<Inventory, Error> {
+        collect_inventory(self.requests(timeout))
+    }
+
+    fn requests(
+        &mut self,
+        timeout: Duration,
+    ) -> impl FnMut(u8, &[u8]) -> Result<Vec<u8>, Error> + '_ {
         let mut exchange = Exchange::default();
-        let request = |command, argument: &[u8]| {
+        move |command, argument: &[u8]| {
             let name = command_name(command);
             let deadline = deadline_after(timeout).map_err(|source| Error::Transport {
                 command: name,
@@ -99,15 +113,68 @@ impl SerialSession {
                     command: name,
                     source,
                 })
-        };
+        }
+    }
 
-        collect_inventory(request)
+    /// Read selected RAM databases one at a time. A successful return includes EndOfSync.
+    /// The callback receives private records as well as public ones.
+    pub fn retrieve(
+        mut self,
+        timeout: Duration,
+        name: Option<&[u8]>,
+        mut save: impl FnMut(&Database) -> io::Result<()>,
+        mut skip: impl FnMut(&[u8], &str),
+    ) -> io::Result<()> {
+        let mut request = self.requests(timeout);
+        let (_, entries) = enumerate(&mut request).map_err(io::Error::other)?;
+        if let Some(name) = name {
+            if entries.iter().filter(|e| e.info.name == name).count() != 1 {
+                return Err(io::Error::other("database name not found or ambiguous"));
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        for entry in entries {
+            let info = &entry.info;
+            if name.is_some_and(|n| n != info.name) {
+                continue;
+            }
+            if let Some(reason) = entry.exclusion() {
+                if name.is_none() {
+                    skip(&info.name, reason);
+                    continue;
+                }
+                if entry.pqa() {
+                    return Err(io::Error::other("PQA is not supported"));
+                }
+            }
+            if !seen.insert(info.name.clone()) {
+                return Err(io::Error::other("duplicate database name"));
+            }
+            let db = read_db(&mut request, entry).map_err(io::Error::other)?;
+            save(&db)?;
+        }
+        finish(&mut request).map_err(io::Error::other)
     }
 }
 
 fn collect_inventory(
     mut request: impl FnMut(u8, &[u8]) -> Result<Vec<u8>, Error>,
 ) -> Result<Inventory, Error> {
+    let (system, entries) = enumerate(&mut request)?;
+    finish(&mut request)?;
+    Ok(Inventory {
+        system,
+        databases: entries.into_iter().map(|e| e.info).collect(),
+    })
+}
+
+type Request<'a> = dyn FnMut(u8, &[u8]) -> Result<Vec<u8>, Error> + 'a;
+
+fn finish(request: &mut Request<'_>) -> Result<(), Error> {
+    expect_no_arguments(END_OF_SYNC, &request(END_OF_SYNC, &[0, 0])?)
+}
+
+fn enumerate(request: &mut Request<'_>) -> Result<(SystemInfo, Vec<Header>), Error> {
     let info = request(READ_SYS_INFO, &[0, 1, 0, 4])?;
     let system = system_info(&response(READ_SYS_INFO, &info)?)?;
     expect_no_arguments(OPEN_CONDUIT, &request(OPEN_CONDUIT, &[])?)?;
@@ -143,17 +210,192 @@ fn collect_inventory(
         more = has_more;
     }
 
-    // Request normal termination only after both reads succeeded. Any error drops the port.
-    expect_no_arguments(END_OF_SYNC, &request(END_OF_SYNC, &[0, 0])?)?;
-    Ok(Inventory { system, databases })
+    Ok((system, databases))
+}
+
+#[derive(Debug)]
+pub struct Header {
+    pub info: DatabaseInfo,
+    pub flags: u16,
+    pub version: u16,
+    pub modification: u32,
+    pub dates: [[u8; 8]; 3],
+}
+impl Header {
+    fn pqa(&self) -> bool {
+        self.flags & 0x201 == 0x200 && self.info.database_type == *b"pqa "
+    }
+    fn exclusion(&self) -> Option<&'static str> {
+        if self.pqa() {
+            Some("unsupported PQA")
+        } else if self.info.name == b"Unsaved Preferences" {
+            Some("unsaved preferences")
+        } else if matches!(
+            &self.info.creator,
+            b"ppp_" | b"u8EZ" | b"PMHa" | b"PMNe" | b"Fnt1" | b"modm" | b"a68k"
+        ) {
+            Some("system creator")
+        } else {
+            None
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct Database {
+    pub header: Header,
+    pub app: Vec<u8>,
+    pub sort: Vec<u8>,
+    pub items: Vec<Item>,
+}
+
+#[derive(Debug)]
+pub enum Item {
+    Record {
+        uid: u32,
+        attributes: u8,
+        category: u8,
+        data: Vec<u8>,
+    },
+    Resource {
+        kind: [u8; 4],
+        id: u16,
+        data: Vec<u8>,
+    },
+}
+
+fn one(command: u8, bytes: &[u8]) -> Result<&[u8], Error> {
+    match response(command, bytes)?.as_slice() {
+        [arg] => Ok(arg),
+        _ => Err(invalid(command, "expected one argument")),
+    }
+}
+
+fn read_db(request: &mut Request<'_>, header: Header) -> Result<Database, Error> {
+    let name = &header.info.name;
+    if name.is_empty() || name.len() > 31 {
+        return Err(invalid(READ_DB_LIST, "invalid Palm name"));
+    }
+    let args = [&[0, 0x90][..], name, &[0]].concat();
+    let reply = request(OPEN_DB, &args)?;
+    let &[handle] = one(OPEN_DB, &reply)? else {
+        return Err(invalid(OPEN_DB, "expected database handle"));
+    };
+    let result = contents(request, header, handle);
+    let closed = request(CLOSE_DB, &[handle]).and_then(|r| expect_no_arguments(CLOSE_DB, &r));
+    let db = result?;
+    closed?;
+    Ok(db)
+}
+
+fn contents(request: &mut Request<'_>, header: Header, handle: u8) -> Result<Database, Error> {
+    let reply = request(OPEN_INFO, &[handle])?;
+    let count = u16::from_be_bytes(
+        one(OPEN_INFO, &reply)?
+            .try_into()
+            .map_err(|_| invalid(OPEN_INFO, "invalid item count"))?,
+    );
+    let app = read_part(request, handle, APP, 0)?.1;
+    let sort = read_part(request, handle, SORT, 0)?.1;
+    let mut items = Vec::with_capacity(count.into());
+    let command = if header.flags & 1 != 0 {
+        RESOURCE
+    } else {
+        RECORD
+    };
+    let mut size = app.len() + sort.len();
+    for index in 0..count {
+        let (h, data) = read_part(request, handle, command, index)?;
+        size += data.len();
+        // Bound memory even if a peer advertises 65535 maximal records.
+        if size > 64 * 1024 * 1024 {
+            return Err(invalid(command, "database exceeds 64 MiB"));
+        }
+        items.push(if command == RESOURCE {
+            Item::Resource {
+                kind: h[..4].try_into().unwrap(),
+                id: u16_at(&h, 4),
+                data,
+            }
+        } else {
+            Item::Record {
+                uid: u32::from_be_bytes(h[..4].try_into().unwrap()),
+                attributes: h[8],
+                category: h[9],
+                data,
+            }
+        })
+    }
+    Ok(Database {
+        header,
+        app,
+        sort,
+        items,
+    })
+}
+
+// DLP 1.2 returns total size in every reply. Leave room for DLP and PADP headers.
+fn read_part(
+    request: &mut Request<'_>,
+    handle: u8,
+    command: u8,
+    index: u16,
+) -> Result<([u8; 10], Vec<u8>), Error> {
+    let block = matches!(command, APP | SORT);
+    let mut data = Vec::new();
+    let mut header = [0; 10];
+    const CHUNK: u16 = 16384;
+    loop {
+        let mut args = vec![handle, 0];
+        if !block {
+            args.extend(index.to_be_bytes())
+        }
+        args.extend((data.len() as u16).to_be_bytes());
+        args.extend(CHUNK.to_be_bytes());
+        let reply = request(command, &args)?;
+        let arg = match one(command, &reply) {
+            Err(Error::Palm {
+                status: NOT_FOUND, ..
+            }) if block && data.is_empty() => return Ok((header, data)),
+            other => other?,
+        };
+        let (h, bytes) = arg
+            .split_at_checked(if block { 2 } else { 10 })
+            .ok_or_else(|| invalid(command, "short item header"))?;
+        let offset = match command {
+            RECORD => 4,
+            RESOURCE => 6,
+            _ => 0,
+        };
+        if !block && u16_at(h, offset) != index {
+            return Err(invalid(command, "wrong item index"));
+        }
+        if !data.is_empty() && h != &header[..h.len()] {
+            return Err(invalid(command, "item changed during transfer"));
+        }
+        header[..h.len()].copy_from_slice(h);
+        let total = usize::from(u16_at(h, if block { 0 } else { offset + 2 }));
+        if bytes.len() != (total - data.len()).min(usize::from(CHUNK)) {
+            return Err(invalid(command, "incomplete or oversized item"));
+        }
+        data.extend(bytes);
+        if data.len() == total {
+            return Ok((header, data));
+        }
+    }
 }
 
 fn encode(command: u8, argument: &[u8]) -> Vec<u8> {
     if argument.is_empty() {
         return vec![command, 0];
     }
-    // All commands here have at most one argument of two or four bytes.
-    let mut bytes = vec![command, 1, 0x20, argument.len() as u8];
+    // ReadRecord by index uses the second request argument ID.
+    let mut bytes = vec![
+        command,
+        1,
+        if command == RECORD { 0x21 } else { 0x20 },
+        argument.len() as u8,
+    ];
     bytes.extend_from_slice(argument);
     bytes
 }
@@ -242,7 +484,7 @@ fn system_info(arguments: &[&[u8]]) -> Result<SystemInfo, Error> {
 fn database_page(
     arguments: &[&[u8]],
     mut start: u16,
-    databases: &mut Vec<DatabaseInfo>,
+    databases: &mut Vec<Header>,
 ) -> Result<(Option<u16>, bool), Error> {
     let [argument] = arguments else {
         return Err(invalid(READ_DB_LIST, "expected one database list argument"));
@@ -270,10 +512,16 @@ fn database_page(
             .iter()
             .position(|&byte| byte == 0)
             .ok_or_else(|| invalid(READ_DB_LIST, "unterminated database name"))?;
-        databases.push(DatabaseInfo {
-            name: name[..end].to_vec(),
-            database_type: entry[4..8].try_into().unwrap(),
-            creator: entry[8..12].try_into().unwrap(),
+        databases.push(Header {
+            flags: u16_at(entry, 2),
+            version: u16_at(entry, 12),
+            modification: u32::from_be_bytes(entry[14..18].try_into().unwrap()),
+            dates: std::array::from_fn(|i| entry[18 + i * 8..26 + i * 8].try_into().unwrap()),
+            info: DatabaseInfo {
+                name: name[..end].to_vec(),
+                database_type: entry[4..8].try_into().unwrap(),
+                creator: entry[8..12].try_into().unwrap(),
+            },
         });
         entries = rest;
     }
@@ -301,6 +549,13 @@ fn command_name(command: u8) -> &'static str {
     match command {
         READ_SYS_INFO => "ReadSysInfo",
         READ_DB_LIST => "ReadDBList",
+        OPEN_DB => "OpenDB",
+        CLOSE_DB => "CloseDB",
+        OPEN_INFO => "ReadOpenDBInfo",
+        APP => "ReadAppBlock",
+        SORT => "ReadSortBlock",
+        RECORD => "ReadRecord",
+        RESOURCE => "ReadResource",
         OPEN_CONDUIT => "OpenConduit",
         END_OF_SYNC => "EndOfSync",
         _ => unreachable!("unknown command"),
@@ -445,5 +700,41 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn validates_chunks_and_empty_items() {
+        assert_eq!(encode(RECORD, &[1])[2], 0x21);
+        let mut reply = vec![0xa0, 1, 0, 0, 0x20, 10, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+        assert!(
+            read_part(&mut |_, _| Ok(reply.clone()), 1, RECORD, 0)
+                .unwrap()
+                .1
+                .is_empty()
+        );
+        assert!(read_part(&mut |_, _| Ok(reply.clone()), 1, RECORD, 1).is_err());
+        reply[13] = 1;
+        assert!(read_part(&mut |_, _| Ok(reply.clone()), 1, RECORD, 0).is_err());
+        let (_, data) = read_part(
+            &mut |_, args| {
+                let offset = u16_at(args, 2);
+                let n = if offset == 0 {
+                    16384
+                } else {
+                    assert_eq!(offset, 16384);
+                    1
+                };
+                let mut r = vec![0x9b, 1, 0, 0, 0xa0, 0];
+                r.extend((n + 2u16).to_be_bytes());
+                r.extend([0x40, 1]);
+                r.resize(10 + usize::from(n), 42);
+                Ok(r)
+            },
+            1,
+            APP,
+            0,
+        )
+        .unwrap();
+        assert_eq!(data, vec![42; 16385]);
     }
 }

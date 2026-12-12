@@ -10,3 +10,9 @@ Status: Complete
 - Verification: `pilot-xfer -p serial:/dev/pts/1 -b backup` PASS。原版 0.12.5 略過 ConnectionDB（modm）與 Unsaved Preferences，輸出 12 庫。採用實測與原版明列的特殊 creator 清單，原版 palm_creator 中的區域 union 未初始化，不以全小寫為由排除實測已備份的 memo、addr 等。
 - Verification: `pilot-xfer -p serial:/dev/pts/1 -f M4Records M4Resources` PASS。Verification: `pilot-file -l backup/M4*` PASS。各含 5 與 2560 位元組兩項，PDB UID 5000、5001，類別 0、1，AppInfo 12 位元組。PRC TEST 11、12。原版列舉、批次、單庫紀錄依序在 WSL /tmp/pilot-link-m4.g4q_fxzv、/tmp/pilot-link-m4.paiv2hs0、/tmp/pilot-link-m4.9olyru9w。
 - 待完成唯讀 DLP、檔案輸出、CLI、保全與雙平台驗證。驗收尚未進行。
+
+## Phase 02 唯讀 DLP
+
+Status: Complete
+
+- Verification: `cargo test --lib protocol::dlp` PASS。Windows GNU 4 項通過，涵蓋 M3 列舉與 EndOfSync、零長項目、錯誤索引、截短及多段資訊區塊。保留 list 入口，逐庫交付，單庫內容上限 64 MiB。仍待檔案輸出與實際串列驗證。
