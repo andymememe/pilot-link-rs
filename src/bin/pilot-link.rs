@@ -14,10 +14,12 @@ use pilot_link::protocol::{
     serial::SerialSession,
 };
 
-const USAGE: &str = "Usage: pilot-link (list | fetch --name <database> --output <new-dir> | backup --output <new-dir> | install --input <file> [--apply] | restore --input <dir> [--apply]) --port <serial port> [--timeout-secs <seconds>] [--max-baud <rate>]";
+mod sync;
+const USAGE: &str = "Usage: pilot-link (list | fetch --name <database> --output <new-dir> | backup --output <new-dir> | install --input <file> [--apply] | restore --input <dir> [--apply] | sync --root <dir> --source <id> [--init] [--apply] [--allow-overwrite] [--allow-delete]) --port <serial port> [--timeout-secs <seconds>] [--max-baud <rate>]";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
 struct Options {
+    sync: Option<sync::Config>,
     input: Option<PathBuf>,
     batch: bool,
     apply: bool,
@@ -35,7 +37,7 @@ fn main() -> ExitCode {
             println!("{USAGE}");
             ExitCode::SUCCESS
         }
-        Some(command @ ("list" | "fetch" | "backup" | "install" | "restore")) => {
+        Some(command @ ("list" | "fetch" | "backup" | "install" | "restore" | "sync")) => {
             match options(command, arguments) {
                 Ok(options) => match run(options) {
                     Ok(()) => ExitCode::SUCCESS,
@@ -47,7 +49,7 @@ fn main() -> ExitCode {
                 Err(message) => usage_error(message),
             }
         }
-        _ => usage_error("expected list, fetch, backup, install or restore"),
+        _ => usage_error("expected list, fetch, backup, install, restore or sync"),
     }
 }
 
@@ -61,6 +63,7 @@ fn options(
     mut arguments: impl Iterator<Item = String>,
 ) -> Result<Options, &'static str> {
     let importing = matches!(command, "install" | "restore");
+    let mut sync = (command == "sync").then(sync::Config::default);
     let mut apply = false;
     let mut input = None;
     let mut output = None;
@@ -70,7 +73,7 @@ fn options(
     let mut max_baud = None;
     while let Some(option) = arguments.next() {
         match option.as_str() {
-            "--apply" if importing && !apply => apply = true,
+            "--apply" if (importing || sync.is_some()) && !apply => apply = true,
             "--input" if importing && input.is_none() => {
                 input = Some(PathBuf::from(
                     arguments
@@ -121,6 +124,7 @@ fn options(
                     .ok_or("--max-baud requires a rate of at least 9600")?;
                 max_baud = Some(baud);
             }
+            _ if sync.is_some() => sync.as_mut().unwrap().parse(&option, &mut arguments)?,
             _ => return Err("unexpected or repeated option"),
         }
     }
@@ -133,7 +137,11 @@ fn options(
     if command == "fetch" && name.is_none() {
         return Err("--name is required");
     }
+    if let Some(cfg) = &sync {
+        cfg.validate(apply)?;
+    }
     Ok(Options {
+        sync,
         input,
         apply,
         batch: command == "restore",
@@ -147,6 +155,7 @@ fn options(
 
 fn run(
     Options {
+        sync,
         input,
         apply,
         batch,
@@ -170,6 +179,9 @@ fn run(
         }
         .map_err(|error| format!("Serial handshake on {port}: {error}"))
     };
+    if let Some(cfg) = sync {
+        return cfg.run(apply, timeout, connect).map_err(|e| e.to_string());
+    }
     if let Some(path) = input {
         let databases = inputs(&path, batch).map_err(|e| format!("Input rejected: {e}"))?;
         for db in &databases {

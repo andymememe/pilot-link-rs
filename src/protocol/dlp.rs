@@ -37,7 +37,7 @@ pub struct SystemInfo {
     pub dlp_version: Option<(u16, u16)>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DatabaseInfo {
     /// Name bytes as returned by Palm OS, before the terminating NUL.
     pub name: Vec<u8>,
@@ -137,6 +137,45 @@ impl SerialSession {
 
     /// Read selected RAM databases one at a time. A successful return includes EndOfSync.
     /// The callback receives private records as well as public ones.
+    /// A sync must observe the same inventory and contents twice before publishing.
+    pub fn sync_snapshot(
+        mut self,
+        timeout: Duration,
+        mut save: impl FnMut(bool, &Database) -> io::Result<()>,
+    ) -> io::Result<(SystemInfo, Vec<Vec<u8>>)> {
+        let mut request = self.requests(timeout);
+        let (system, entries) = enumerate(&mut request).map_err(io::Error::other)?;
+        let mut skipped = Vec::new();
+        let result = (|| {
+            for check in [false, true] {
+                let mut names = std::collections::HashSet::new();
+                for entry in &entries {
+                    if !names.insert(&entry.info.name) {
+                        return Err(io::Error::other("ambiguous inventory"));
+                    }
+                    if entry.exclusion().is_some() {
+                        if !check {
+                            skipped.push(entry.info.name.clone());
+                        }
+                        continue;
+                    }
+                    save(
+                        check,
+                        &read_db(&mut request, entry.clone()).map_err(io::Error::other)?,
+                    )?;
+                }
+                if database_list(&mut request, &system).map_err(io::Error::other)? != entries {
+                    return Err(io::Error::other("Palm inventory changed"));
+                }
+            }
+            Ok(())
+        })();
+        let end = finish(&mut request).map_err(io::Error::other);
+        result?;
+        end?;
+        Ok((system, skipped))
+    }
+
     pub fn retrieve(
         mut self,
         timeout: Duration,
@@ -237,7 +276,7 @@ fn database_list(request: &mut Request<'_>, system: &SystemInfo) -> Result<Vec<H
     Ok(databases)
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Header {
     pub info: DatabaseInfo,
     pub flags: u16,
