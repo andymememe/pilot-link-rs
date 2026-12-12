@@ -2,19 +2,24 @@ use std::{
     collections::HashSet,
     env,
     fs::{self, File},
-    io::{self, Write},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
     process::ExitCode,
     time::Duration,
 };
 
-use pilot_link::palm_file::write_database;
-use pilot_link::protocol::{dlp::Inventory, serial::SerialSession};
+use pilot_link::palm_file::{MAX_FILE_SIZE, read_database, write_database};
+use pilot_link::protocol::{
+    dlp::{Database, Inventory},
+    serial::SerialSession,
+};
 
-const USAGE: &str = "Usage: pilot-link (list | fetch --name <database> --output <new-dir> | backup --output <new-dir>) --port <serial port> [--timeout-secs <seconds>] [--max-baud <rate>]";
+const USAGE: &str = "Usage: pilot-link (list | fetch --name <database> --output <new-dir> | backup --output <new-dir> | install --input <file> [--apply] | restore --input <dir> [--apply]) --port <serial port> [--timeout-secs <seconds>] [--max-baud <rate>]";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
 struct Options {
+    input: Option<PathBuf>,
+    batch: bool,
     output: Option<PathBuf>,
     name: Option<String>,
     port: String,
@@ -29,17 +34,19 @@ fn main() -> ExitCode {
             println!("{USAGE}");
             ExitCode::SUCCESS
         }
-        Some(command @ ("list" | "fetch" | "backup")) => match options(command, arguments) {
-            Ok(options) => match run(options) {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(error) => {
-                    eprintln!("{error}");
-                    ExitCode::FAILURE
-                }
-            },
-            Err(message) => usage_error(message),
-        },
-        _ => usage_error("expected list, fetch or backup"),
+        Some(command @ ("list" | "fetch" | "backup" | "install" | "restore")) => {
+            match options(command, arguments) {
+                Ok(options) => match run(options) {
+                    Ok(()) => ExitCode::SUCCESS,
+                    Err(error) => {
+                        eprintln!("{error}");
+                        ExitCode::FAILURE
+                    }
+                },
+                Err(message) => usage_error(message),
+            }
+        }
+        _ => usage_error("expected list, fetch, backup, install or restore"),
     }
 }
 
@@ -52,6 +59,8 @@ fn options(
     command: &str,
     mut arguments: impl Iterator<Item = String>,
 ) -> Result<Options, &'static str> {
+    let importing = matches!(command, "install" | "restore");
+    let mut input = None;
     let mut output = None;
     let mut name = None;
     let mut port = None;
@@ -59,7 +68,15 @@ fn options(
     let mut max_baud = None;
     while let Some(option) = arguments.next() {
         match option.as_str() {
-            "--output" if command != "list" && output.is_none() => {
+            "--input" if importing && input.is_none() => {
+                input = Some(PathBuf::from(
+                    arguments
+                        .next()
+                        .filter(|v| !v.is_empty() && !v.starts_with('-'))
+                        .ok_or("--input requires a path")?,
+                ));
+            }
+            "--output" if matches!(command, "fetch" | "backup") && output.is_none() => {
                 output = Some(PathBuf::from(
                     arguments
                         .next()
@@ -104,13 +121,18 @@ fn options(
             _ => return Err("unexpected or repeated option"),
         }
     }
-    if command != "list" && output.is_none() {
+    if importing && input.is_none() {
+        return Err("--input is required");
+    }
+    if matches!(command, "fetch" | "backup") && output.is_none() {
         return Err("--output is required");
     }
     if command == "fetch" && name.is_none() {
         return Err("--name is required");
     }
     Ok(Options {
+        input,
+        batch: command == "restore",
         output,
         name,
         port: port.ok_or("--port is required")?,
@@ -121,6 +143,8 @@ fn options(
 
 fn run(
     Options {
+        input,
+        batch,
         output,
         name,
         port,
@@ -141,6 +165,21 @@ fn run(
         }
         .map_err(|error| format!("Serial handshake on {port}: {error}"))
     };
+    if let Some(path) = input {
+        let databases = inputs(&path, batch).map_err(|e| format!("Input rejected: {e}"))?;
+        for db in &databases {
+            println!(
+                "Plan {} ({} items)",
+                display_bytes(&db.header.info.name),
+                db.items.len()
+            );
+        }
+        connect()?
+            .preflight(timeout, &databases)
+            .map_err(|e| e.to_string())?;
+        println!("Preflight complete. No writes.");
+        return Ok(());
+    }
     if let Some(dir) = directory {
         let mut saved = 0;
         let mut skipped = 0;
@@ -187,6 +226,71 @@ fn run(
         .map_err(|error| format!("Writing inventory: {error}"))
 }
 
+fn inputs(path: &Path, batch: bool) -> io::Result<Vec<Database>> {
+    if path
+        .components()
+        .any(|c| c == std::path::Component::ParentDir)
+    {
+        return Err(io::Error::other("parent traversal in input"));
+    }
+    let path = std::path::absolute(path)?;
+    let parent = if batch {
+        path.as_path()
+    } else {
+        path.parent()
+            .ok_or_else(|| io::Error::other("expected file"))?
+    };
+    verify_directory(parent)?;
+    match parent.join(MARKER).symlink_metadata() {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+        Err(e) => return Err(e),
+        Ok(_) => return Err(io::Error::other("incomplete backup")),
+    }
+    let mut files = if batch {
+        fs::read_dir(parent)?
+            .map(|e| e.map(|v| v.path()))
+            .collect::<io::Result<Vec<_>>>()?
+    } else {
+        vec![path]
+    };
+    files.sort();
+    let mut databases = vec![];
+    let mut names = HashSet::new();
+    for file in files {
+        let meta = file.symlink_metadata()?;
+        reject_link(&meta)?;
+        let resource = match file.extension().and_then(|s| s.to_str()) {
+            Some(s) if s.eq_ignore_ascii_case("prc") => true,
+            Some(s) if s.eq_ignore_ascii_case("pdb") => false,
+            _ if batch => continue,
+            _ => return Err(io::Error::other("expected PDB or PRC")),
+        };
+        if !meta.is_file() || meta.len() > MAX_FILE_SIZE as u64 {
+            return Err(io::Error::other("expected bounded regular file"));
+        }
+        let mut bytes = Vec::new();
+        File::open(&file)?
+            .take(MAX_FILE_SIZE as u64 + 1)
+            .read_to_end(&mut bytes)?;
+        let db = read_database(&bytes)
+            .map_err(|e| io::Error::other(format!("{}: {e}", file.display())))?;
+        if (db.header.flags & 1 != 0) != resource {
+            return Err(io::Error::other(
+                "file extension disagrees with database flags",
+            ));
+        }
+        if !names.insert(db.header.info.name.to_ascii_lowercase()) {
+            return Err(io::Error::other("duplicate input database name"));
+        }
+        db.validate_install()?;
+        databases.push(db);
+    }
+    if databases.is_empty() {
+        return Err(io::Error::other("no databases to install"));
+    }
+    Ok(databases)
+}
+
 fn write_inventory(mut output: impl Write, inventory: &Inventory) -> io::Result<()> {
     writeln!(
         output,
@@ -231,16 +335,24 @@ fn display_bytes(bytes: &[u8]) -> String {
 
 const MARKER: &str = ".incomplete";
 
+fn reject_link(meta: &fs::Metadata) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if meta.file_attributes() & 0x400 != 0 {
+            return Err(io::Error::other("reparse point in path"));
+        }
+    }
+    if meta.is_symlink() {
+        return Err(io::Error::other("symlink in path"));
+    }
+    Ok(())
+}
+
 fn verify_directory(path: &Path) -> io::Result<()> {
     for ancestor in path.ancestors() {
         let meta = ancestor.symlink_metadata()?;
-        #[cfg(windows)]
-        {
-            use std::os::windows::fs::MetadataExt;
-            if meta.file_attributes() & 0x400 != 0 {
-                return Err(io::Error::other("reparse point in output path"));
-            }
-        }
+        reject_link(&meta)?;
         if !meta.is_dir() {
             return Err(io::Error::other("expected a directory without links"));
         }
@@ -342,5 +454,32 @@ mod tests {
         );
         assert!(filename(b"cOm1", true).is_err());
         assert!(filename(b"NUL ", true).is_err());
+    }
+
+    #[test]
+    fn validates_all_inputs_before_connecting() {
+        let dir = env::temp_dir()
+            .canonicalize()
+            .unwrap()
+            .join(format!("pilot-m5-{}", std::process::id()));
+        let dir = new_directory(&dir).unwrap();
+        let mut bytes = [0; 80];
+        bytes[..3].copy_from_slice(b"A/B");
+        bytes[60..68].copy_from_slice(b"DATAM5aa");
+        let file = dir.join("A%2FB.pdb");
+        fs::write(&file, bytes).unwrap();
+        assert!(inputs(&file, false).is_err());
+        complete(&dir, Ok(())).unwrap();
+        let frozen = inputs(&dir, true).unwrap();
+        assert_eq!(frozen[0].header.info.name, b"A/B");
+        let last = dir.join("z.pdb");
+        fs::write(&last, bytes).unwrap();
+        assert!(inputs(&dir, true).is_err());
+        fs::write(&last, []).unwrap();
+        assert!(inputs(&dir, true).is_err());
+        fs::remove_file(last).unwrap();
+        fs::remove_file(file).unwrap();
+        assert!(inputs(&dir, true).is_err());
+        fs::remove_dir(dir).unwrap();
     }
 }

@@ -116,6 +116,13 @@ impl SerialSession {
         }
     }
 
+    /// Check synthetic input and card 0 inventory without creating anything.
+    pub fn preflight(mut self, timeout: Duration, databases: &[Database]) -> io::Result<()> {
+        let mut request = self.requests(timeout);
+        preflight(&mut request, databases)?;
+        finish(&mut request).map_err(io::Error::other)
+    }
+
     /// Read selected RAM databases one at a time. A successful return includes EndOfSync.
     /// The callback receives private records as well as public ones.
     pub fn retrieve(
@@ -262,6 +269,82 @@ pub enum Item {
         id: u16,
         data: Vec<u8>,
     },
+}
+
+impl Database {
+    /// The M5 test corpus uses DATA databases and non-executable TEST resources.
+    pub fn validate_install(&self) -> io::Result<()> {
+        let h = &self.header;
+        if h.info.database_type != *b"DATA"
+            || !matches!(&h.info.creator, b"M4aa" | b"M5aa")
+            || h.flags & !9 != 0
+            || h.info.name.is_empty()
+            || h.info.name.len() > 31
+            || h.info
+                .name
+                .iter()
+                .any(|b| !b.is_ascii_graphic() && *b != b' ')
+            || h.exclusion().is_some()
+        {
+            return Err(io::Error::other(
+                "expected synthetic DATA database (M4aa or M5aa)",
+            ));
+        }
+        // Classic PADP's 16-bit size includes DLP headers and argument metadata.
+        if self.app.len() > 65535 - 10 || self.sort.len() > 65535 - 10 {
+            return Err(io::Error::other(
+                "information block too large for classic DLP",
+            ));
+        }
+        for item in &self.items {
+            match item {
+                Item::Record {
+                    uid,
+                    attributes,
+                    category,
+                    data,
+                } if h.flags & 1 == 0
+                    && (1..=0xffffff).contains(uid)
+                    && *category < 16
+                    && attributes & !0x50 == 0
+                    && data.len() <= 65535 - 14 =>
+                {
+                    ()
+                }
+                Item::Resource { kind, data, .. }
+                    if h.flags & 1 != 0 && kind == b"TEST" && data.len() <= 65535 - 16 =>
+                {
+                    ()
+                }
+                _ => return Err(io::Error::other("unsupported or oversized synthetic item")),
+            }
+        }
+        Ok(())
+    }
+}
+
+fn preflight(request: &mut Request<'_>, databases: &[Database]) -> io::Result<()> {
+    let (system, entries) = enumerate(request).map_err(io::Error::other)?;
+    if system.rom_version != 0x03523000 || system.dlp_version != Some((1, 2)) {
+        return Err(io::Error::other("expected Palm OS 3.5.2 with DLP 1.2"));
+    }
+    let mut names = std::collections::HashSet::new();
+    for entry in entries {
+        let name = entry.info.name;
+        if name.is_empty() || name.len() > 31 || !names.insert(name.to_ascii_lowercase()) {
+            return Err(io::Error::other("ambiguous target inventory"));
+        }
+    }
+    for db in databases {
+        db.validate_install()?;
+        if !names.insert(db.header.info.name.to_ascii_lowercase()) {
+            return Err(io::Error::other(format!(
+                "database already exists: {}",
+                String::from_utf8_lossy(&db.header.info.name)
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn one(command: u8, bytes: &[u8]) -> Result<&[u8], Error> {
@@ -736,5 +819,29 @@ mod tests {
         )
         .unwrap();
         assert_eq!(data, vec![42; 16385]);
+    }
+
+    #[test]
+    fn preflight_rejects_collision_without_writes() {
+        let mut bytes = [0; 80];
+        bytes[..2].copy_from_slice(b"db");
+        bytes[60..68].copy_from_slice(b"DATAM5aa");
+        let db = crate::palm_file::read_database(&bytes).unwrap();
+        let mut calls = vec![];
+        let error = preflight(
+            &mut |cmd, _| {
+                calls.push(cmd);
+                Ok(match cmd {
+                    READ_SYS_INFO => sysinfo_reply(true),
+                    OPEN_CONDUIT => vec![0xae, 0, 0, 0],
+                    READ_DB_LIST if calls.len() == 3 => page(0, false),
+                    READ_DB_LIST => vec![0x96, 0, 0, 5],
+                    _ => panic!("unexpected command"),
+                })
+            },
+            &[db],
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("already exists"));
     }
 }
