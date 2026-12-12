@@ -49,4 +49,4 @@ Status: Complete
 | Windows GNU／HandEra 330／Palm OS 3.5.3／COM8，9600 baud | PASS。CLI 完成、重連及原版資料比對通過。使用者確認另外重跑一次的 Palm 完成畫面。 |
 | Debian WSL2／HandEra 330／Palm OS 3.5.3／PTY 橋接至 COM8，9600 baud | PASS。CLI 兩次完成、重連及原版資料比對通過。使用者確認其中一次的 Palm 完成畫面。 |
 
-M3 核准的四組模擬器與實機矩陣均已通過。原生 Linux 驅動直接控制 AX99100 仍為 `UNVERIFIED`，屬於獨立的硬體相容性測試。里程碑待使用者驗收，PR 與其 Ubuntu CI 依專案流程在驗收後執行。
+M3 核准的四組模擬器與實機矩陣均已通過。原生 Linux 驅動直接控制 AX99100 仍為 `UNVERIFIED`，屬於獨立的硬體相容性測試。使用者於 2026-12-12 驗收 M3，並授權提交附四組驗證結果的 PR 及查核 Ubuntu CI。
