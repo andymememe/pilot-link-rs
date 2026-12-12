@@ -4,3 +4,4 @@ extern crate serde;
 extern crate serde_derive;
 
 pub mod protocol;
+pub mod palm_file;

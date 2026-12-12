@@ -16,3 +16,9 @@ Status: Complete
 Status: Complete
 
 - Verification: `cargo test --lib protocol::dlp` PASS。Windows GNU 4 項通過，涵蓋 M3 列舉與 EndOfSync、零長項目、錯誤索引、截短及多段資訊區塊。保留 list 入口，逐庫交付，單庫內容上限 64 MiB。仍待檔案輸出與實際串列驗證。
+
+## Phase 03 檔案編碼
+
+Status: Complete
+
+- Verification: `cargo test --lib palm_file` PASS。Windows GNU 驗證空庫、記錄及資源索引的獨立預期位元組、資訊區塊、日期與偏移溢位。待 CLI 串接及原版互讀。
