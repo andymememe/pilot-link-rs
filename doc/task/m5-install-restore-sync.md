@@ -1,0 +1,10 @@
+# M5 安裝與還原進度
+
+2026-12-12 使用者核准[計畫](../milestone/m5-install-restore-sync.md)並授權開始實作。基準 `5f006f3598347b7a131fb0ee66dc3c44bf202d0b`。起始未追蹤項目為 .codegraph/.gitignore、AGENTS.md、pilot-link-0.12.5.code-workspace、status.md 和已核准計畫。保留本機狀態文件與設定。規劃提案檢查涵蓋計畫與 status.md，無發現。
+
+預定變更為上述計畫、本紀錄、src/palm_file.rs、src/bin/pilot-link.rs、src/protocol/dlp.rs、README.md。長寫入需要在 src/protocol/padp.rs 補齊同一命令的分段傳送。驗證暫存檔僅放在忽略的 target 或隔離暫存區。
+
+## 01 檔案解析
+
+- Windows GNU Rust 1.100.1，`cargo test palm_file` 通過 2 項。M4 編碼往返與獨立構造的單一索引覆蓋 PDB／PRC、空庫、資訊區塊、時間、截斷、偏移、重複識別碼及項目大小。
+- 待完成預檢、協定寫入、故障測試與雙平台驗證。尚未連線或寫入裝置。
