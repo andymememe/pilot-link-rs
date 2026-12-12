@@ -48,150 +48,6 @@ impl Config {
         Ok(())
     }
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-    fn sample(name: &[u8], v: u8) -> (Stamp, Vec<u8>) {
-        let mut data = vec![0; 80];
-        data[..name.len()].copy_from_slice(name);
-        data[33] = 1;
-        data[35] = v;
-        data[60..68].copy_from_slice(b"sprfpsys");
-        (Stamp::new(&read_database(&data).unwrap(), &data), data)
-    }
-    fn snapshot(v: u8) -> Snapshot {
-        let (s, data) = sample(b"Test", v);
-        let mut snap = Snapshot::default();
-        snap.add(s, data).unwrap();
-        snap
-    }
-    #[test]
-    fn preferences_exception_is_narrow() {
-        for name in [b"Saved Preferences".as_slice(), b"Other"] {
-            let (a, mut bytes) = sample(name, 1);
-            bytes[43] = 1;
-            bytes[51] = 2;
-            let b = Stamp::new(&read_database(&bytes).unwrap(), &bytes);
-            assert_ne!(a.full, b.full);
-            assert_eq!(a.comparison == b.comparison, name == b"Saved Preferences");
-            bytes[35] = 3;
-            assert_ne!(
-                a.comparison,
-                Stamp::new(&read_database(&bytes).unwrap(), &bytes).comparison
-            );
-        }
-    }
-    #[test]
-    fn three_way_cases() {
-        use Action::*;
-        let a = sample(b"Test", 1).0;
-        let b = sample(b"Test", 2).0;
-        let c = sample(b"Test", 3).0;
-        let (a, b, c, n) = (Some(&a), Some(&b), Some(&c), None);
-        for (base, host, palm, want) in [
-            (a, a, a, Equal),
-            (n, b, b, Equal),
-            (a, n, n, Equal),
-            (a, b, b, Equal),
-            (n, n, a, Add),
-            (a, a, b, Overwrite),
-            (a, a, n, Delete),
-            (a, n, a, Local),
-            (a, b, a, Local),
-            (n, a, n, Local),
-            (n, a, b, Conflict),
-            (a, b, c, Conflict),
-            (a, n, b, Conflict),
-            (a, b, n, Conflict),
-        ] {
-            assert_eq!(decide(base, host, palm), want);
-        }
-    }
-    #[test]
-    fn rights_never_resolve_conflicts_or_exclusions() {
-        let a = snapshot(1);
-        let b = snapshot(2);
-        let c = snapshot(3);
-        let empty = Snapshot::default();
-        for delete in [false, true] {
-            for overwrite in [false, true] {
-                let cfg = Config {
-                    delete,
-                    overwrite,
-                    ..Config::default()
-                };
-                let plan = |h, p| merge(&cfg, &a.index, h, p, &[]);
-                assert_eq!(plan(&a, &empty).is_ok(), delete);
-                assert_eq!(plan(&a, &b).is_ok(), overwrite);
-                assert!(plan(&b, &c).is_err());
-                assert!(merge(&cfg, &a.index, &a, &empty, &[b"Test".to_vec()]).is_err());
-                let (base, next) = plan(&b, &a).unwrap();
-                assert_eq!(base, a.index);
-                assert!(next == b);
-            }
-        }
-    }
-    #[test]
-    fn publication_checks_drift_and_rejects_partial_state() -> io::Result<()> {
-        let parent = std::env::temp_dir().canonicalize()?;
-        let root = parent.join(format!(
-            "m51-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        fs::create_dir(&root)?;
-        let lock = root.join("LOCK");
-        File::create_new(&lock)?;
-        assert!(File::create_new(&lock).is_err());
-        assert!(load(&root, false).is_err());
-        let a = snapshot(1);
-        let m = Manifest {
-            base: a.index.clone(),
-            published: a.index.clone(),
-            ..Manifest::default()
-        };
-        publish(&root, &State::default(), &m, &a)?;
-        let old = load(&root, true)?;
-        assert!(old.host == a);
-        let file = root.join("v1/files/Test.prc");
-        fs::write(&file, &snapshot(2).files["Test.prc"])?;
-        assert!(publish(&root, &old, &m, &a).is_err());
-        assert!(!root.join("v2").exists());
-        fs::write(file, &a.files["Test.prc"])?;
-        let pointer = read(&root.join("CURRENT"))?;
-        fs::create_dir(root.join("v2"))?;
-        assert!(load(&root, true).is_err());
-        assert_eq!(read(&root.join("CURRENT"))?, pointer);
-        fs::remove_dir(root.join("v2"))?;
-        fs::write(root.join("v1/manifest.json"), b"{}")?;
-        assert!(load(&root, true).is_err());
-        assert_eq!(root.canonicalize()?.parent(), Some(parent.as_path()));
-        fs::remove_dir_all(root)
-    }
-    #[test]
-    fn options_are_scoped() {
-        for args in [
-            "--root d --source id --allow-delete",
-            "--root d --source id --apply --init --allow-overwrite",
-            "--root d --source id --apply --apply",
-            "--root d",
-            "--source id",
-        ] {
-            assert!(
-                options(
-                    "sync",
-                    format!("--port test {args}")
-                        .split_whitespace()
-                        .map(str::to_owned)
-                )
-                .is_err()
-            );
-        }
-    }
-}
 fn hash(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
@@ -252,6 +108,12 @@ struct Snapshot {
     files: BTreeMap<String, Vec<u8>>,
 }
 impl Snapshot {
+    fn check(&self, stamp: &Stamp) -> io::Result<()> {
+        ensure(
+            self.index.get(&stamp.file()?) == Some(stamp),
+            "Palm contents changed",
+        )
+    }
     fn add(&mut self, stamp: Stamp, data: Vec<u8>) -> io::Result<()> {
         let key = stamp.file()?;
         ensure(
@@ -435,12 +297,22 @@ struct State {
     host: Snapshot,
 }
 fn load(root: &Path, locked: bool) -> io::Result<State> {
+    load_current(root, locked, None)
+}
+
+fn load_current(root: &Path, locked: bool, staged: Option<u64>) -> io::Result<State> {
     if !root.try_exists()? {
         return Ok(State::default());
     }
     let mut names = list(root)?;
     if locked {
         ensure(names.remove("LOCK"), "lock missing")?;
+    }
+    if let Some(n) = staged {
+        ensure(
+            names.remove(&format!("v{n}")) && names.remove("NEXT"),
+            "staged version missing",
+        )?;
     }
     if names.is_empty() {
         return Ok(State::default());
@@ -474,14 +346,20 @@ fn load(root: &Path, locked: bool) -> io::Result<State> {
         host,
     })
 }
-fn publish(root: &Path, old: &State, manifest: &Manifest, next: &Snapshot) -> io::Result<()> {
+fn publish(
+    root: &Path,
+    old: &State,
+    manifest: &Manifest,
+    next: &Snapshot,
+    available: u64,
+) -> io::Result<()> {
     let n = old.version + 1;
     let dir = root.join(format!("v{n}"));
     let files = dir.join("files");
     let bytes = serde_json::to_vec(manifest)?;
     let digest = hash(&bytes);
     let size = next.files.values().map(|v| v.len() as u64).sum::<u64>() + bytes.len() as u64;
-    ensure(fs2::available_space(root)? > size, "insufficient space")?;
+    ensure(available > size, "insufficient space")?;
     ensure(load(root, true)? == *old, "host changed before publication")?;
     fs::create_dir(&dir)?;
     fs::create_dir(&files)?;
@@ -493,7 +371,17 @@ fn publish(root: &Path, old: &State, manifest: &Manifest, next: &Snapshot) -> io
     ensure(check == *manifest && snapshot == *next, "readback mismatch")?;
     let tmp = root.join("NEXT");
     write(&tmp, format!("{n} {digest}").as_bytes())?;
+    ensure(
+        load_current(root, true, Some(n))? == *old,
+        "host changed during staging",
+    )?;
     fs::rename(tmp, root.join("CURRENT"))?;
+    let published = load(root, true)
+        .map_err(|e| io::Error::other(format!("CURRENT switched, verify before retry: {e}")))?;
+    ensure(
+        published.version == n && published.manifest == *manifest && published.host == *next,
+        "CURRENT switched, published version differs",
+    )?;
     Ok(())
 }
 
@@ -553,10 +441,7 @@ impl Config {
                     write_database(&mut data, db)?;
                     let stamp = Stamp::new(db, &data);
                     if check {
-                        return ensure(
-                            palm.index.get(&stamp.file()?) == Some(&stamp),
-                            "Palm contents changed",
-                        );
+                        return palm.check(&stamp);
                     }
                     palm.add(stamp, data)
                 })?;
@@ -598,8 +483,172 @@ impl Config {
             println!("No changes");
             return Ok(());
         }
-        publish(&root, &old, &manifest, &next)?;
+        publish(&root, &old, &manifest, &next, fs2::available_space(&root)?)?;
         println!("Published v{}", old.version + 1);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn sample(name: &[u8], v: u8) -> (Stamp, Vec<u8>) {
+        let mut data = vec![0; 80];
+        data[..name.len()].copy_from_slice(name);
+        data[33] = 1;
+        data[35] = v;
+        data[60..68].copy_from_slice(b"sprfpsys");
+        (Stamp::new(&read_database(&data).unwrap(), &data), data)
+    }
+    fn snapshot(v: u8) -> Snapshot {
+        let (s, data) = sample(b"Test", v);
+        let mut snap = Snapshot::default();
+        snap.add(s, data).unwrap();
+        snap
+    }
+    #[test]
+    fn preferences_exception_is_narrow() {
+        for name in [b"Saved Preferences".as_slice(), b"Other"] {
+            let (a, mut bytes) = sample(name, 1);
+            bytes[43] = 1;
+            bytes[51] = 2;
+            let b = Stamp::new(&read_database(&bytes).unwrap(), &bytes);
+            assert_ne!(a.full, b.full);
+            assert_eq!(a.comparison == b.comparison, name == b"Saved Preferences");
+            bytes[35] = 3;
+            assert_ne!(
+                a.comparison,
+                Stamp::new(&read_database(&bytes).unwrap(), &bytes).comparison
+            );
+        }
+    }
+    #[test]
+    fn three_way_cases() {
+        use Action::*;
+        let a = sample(b"Test", 1).0;
+        let b = sample(b"Test", 2).0;
+        let c = sample(b"Test", 3).0;
+        let (a, b, c, n) = (Some(&a), Some(&b), Some(&c), None);
+        for (base, host, palm, want) in [
+            (a, a, a, Equal),
+            (n, b, b, Equal),
+            (a, n, n, Equal),
+            (a, b, b, Equal),
+            (n, n, a, Add),
+            (a, a, b, Overwrite),
+            (a, a, n, Delete),
+            (a, n, a, Local),
+            (a, b, a, Local),
+            (n, a, n, Local),
+            (n, a, b, Conflict),
+            (a, b, c, Conflict),
+            (a, n, b, Conflict),
+            (a, b, n, Conflict),
+        ] {
+            assert_eq!(decide(base, host, palm), want);
+        }
+    }
+    #[test]
+    fn rights_never_resolve_conflicts_or_exclusions() {
+        let a = snapshot(1);
+        let b = snapshot(2);
+        let c = snapshot(3);
+        let empty = Snapshot::default();
+        for delete in [false, true] {
+            for overwrite in [false, true] {
+                let cfg = Config {
+                    delete,
+                    overwrite,
+                    ..Config::default()
+                };
+                let plan = |h, p| merge(&cfg, &a.index, h, p, &[]);
+                assert_eq!(plan(&a, &empty).is_ok(), delete);
+                assert_eq!(plan(&a, &b).is_ok(), overwrite);
+                assert!(plan(&b, &c).is_err());
+                assert!(merge(&cfg, &a.index, &a, &empty, &[b"Test".to_vec()]).is_err());
+                let (base, next) = plan(&b, &a).unwrap();
+                assert_eq!(base, a.index);
+                assert!(next == b);
+            }
+        }
+    }
+    #[test]
+    fn publication_checks_drift_and_rejects_partial_state() -> io::Result<()> {
+        let parent = std::env::temp_dir().canonicalize()?;
+        let root = parent.join(format!(
+            "m51-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&root)?;
+        let lock = root.join("LOCK");
+        File::create_new(&lock)?;
+        assert!(File::create_new(&lock).is_err());
+        assert!(load(&root, false).is_err());
+        let a = snapshot(1);
+        let m = Manifest {
+            base: a.index.clone(),
+            published: a.index.clone(),
+            ..Manifest::default()
+        };
+        let err = publish(&root, &State::default(), &m, &a, 0).unwrap_err();
+        assert_eq!(err.to_string(), "insufficient space");
+        assert!(!root.join("v1").exists());
+        publish(&root, &State::default(), &m, &a, u64::MAX)?;
+        let old = load(&root, true)?;
+        assert!(old.host == a);
+        let file = root.join("v1/files/Test.prc");
+        fs::write(&file, &snapshot(2).files["Test.prc"])?;
+        assert!(publish(&root, &old, &m, &a, u64::MAX).is_err());
+        assert!(!root.join("v2").exists());
+        fs::write(file, &a.files["Test.prc"])?;
+        let pointer = read(&root.join("CURRENT"))?;
+        fs::create_dir(root.join("v2"))?;
+        assert!(load(&root, true).is_err());
+        assert_eq!(read(&root.join("CURRENT"))?, pointer);
+        fs::remove_dir(root.join("v2"))?;
+        fs::write(root.join("v1/manifest.json"), b"{}")?;
+        assert!(load(&root, true).is_err());
+        assert_eq!(root.canonicalize()?.parent(), Some(parent.as_path()));
+        fs::remove_dir_all(root)
+    }
+    #[test]
+    fn rejects_source_drift_case_collisions_and_renames() {
+        let a = snapshot(1);
+        assert!(a.check(&sample(b"Test", 2).0).is_err());
+        assert!(a.check(&sample(b"Test", 1).0).is_ok());
+        let mut b = Snapshot::default();
+        let (s, data) = sample(b"test", 1);
+        b.add(s, data).unwrap();
+        let cfg = Config {
+            delete: true,
+            overwrite: true,
+            ..Config::default()
+        };
+        assert!(merge(&cfg, &Index::new(), &a, &b, &[]).is_err());
+        assert!(merge(&cfg, &a.index, &a, &b, &[]).is_err());
+    }
+    #[test]
+    fn options_are_scoped() {
+        for args in [
+            "--root d --source id --allow-delete",
+            "--root d --source id --apply --init --allow-overwrite",
+            "--root d --source id --apply --apply",
+            "--root d",
+            "--source id",
+        ] {
+            assert!(
+                options(
+                    "sync",
+                    format!("--port test {args}")
+                        .split_whitespace()
+                        .map(str::to_owned)
+                )
+                .is_err()
+            );
+        }
     }
 }

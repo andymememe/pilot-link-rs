@@ -46,6 +46,61 @@ Each new database is read back before the next one starts. Success requires a ma
 
 A batch can partially succeed. On failure, use the printed plan and verified count to identify completed entries. A possibly partial database may already exist. If session completion is unknown, even verified writes may have persisted. Reconnect for read-only inspection, then reload the clean snapshot in a fresh session before retrying.
 
+## Sync a disposable Palm backup
+
+Use a dedicated directory on a local filesystem and a separate HandEra 330
+emulator copy. Keep a tested copy of the original session and the entire
+host directory before applying changes. Give each snapshot family a distinct
+source ID. ROM and DLP version checks cannot distinguish identical devices.
+Keep the device and directory exclusively available until the command exits.
+
+```sh
+pilot-link sync --port COM13 --root ./sync --source handera-test
+pilot-link sync --port COM13 --root ./sync --source handera-test --init --apply
+pilot-link sync --port COM13 --root ./sync --source handera-test --apply
+pilot-link sync --port COM13 --root ./sync --source handera-test --apply --allow-overwrite
+pilot-link sync --port COM13 --root ./sync --source handera-test --apply --allow-delete
+```
+
+Start HotSync for each invocation. Substitute the Linux PTY for COM13 on
+WSL2. Preview leaves the directory untouched. Initialize only an empty or
+missing directory. Each run reads all eligible RAM databases twice using
+the backup filters, compares full exports and checks the inventory again.
+Allow time for both passes, memory for several full copies and disk space
+for each complete new version. The only comparison exception is the
+modification time and counter of Saved Preferences (sprf/psys). Its original
+bytes and full SHA-256 are retained.
+
+The first field of CURRENT selects the active directory, e.g. `1` selects
+`v1/files`. Its second field authenticates the manifest against accidental
+corruption using SHA-256. Keep metadata and older versions intact. Use the
+exact exported filenames for any local edits. Sync never sends edits back
+to Palm.
+
+| Report | Effect on the next host version |
+| --- | --- |
+| Equal | Keep matching content and record agreement. |
+| Local | Keep the local addition, edit or removal and retain the previous common baseline. |
+| Add | Include the new Palm database. |
+| Overwrite | Replace a locally unchanged database only with `--allow-overwrite`. |
+| Delete | Omit a database missing on Palm only with `--allow-delete`. Older versions remain available. |
+| Conflict | Keep both sides intact and block publication, even with both permissions. |
+
+Review the whole preview. Permissions cover all matching operations for
+one invocation. Combine them only when both are intended. Missing permission
+or a conflict returns a nonzero status and blocks the entire batch. To
+resolve a conflict, save both originals separately, reconcile the complete
+database in a disposable copy and preview again. A no-op creates no version.
+
+After interruption, stop other writers and preserve the directory. Inspect
+CURRENT and check the SHA-256 of the selected `vN/manifest.json` and the
+files against its `published` entries. Account for any intentional local
+edits separately. A remaining LOCK, NEXT or extra version blocks reuse.
+For recovery, copy CURRENT and versions 1 through N into a fresh directory
+only after verifying them. If the pointer or contents are uncertain, restore
+the known good backup into a fresh directory instead. Preview before applying
+again. A completed pointer switch can survive an interrupted command.
+
 ## Build and test
 
 From the repository root, run the same commands used by CI.

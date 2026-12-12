@@ -135,9 +135,9 @@ impl SerialSession {
         install_batch(&mut self.requests(timeout), databases, true)
     }
 
-    /// Read selected RAM databases one at a time. A successful return includes EndOfSync.
-    /// The callback receives private records as well as public ones.
-    /// A sync must observe the same inventory and contents twice before publishing.
+    /// Read eligible RAM databases twice, including private records.
+    /// The callback must compare the second pass (true) against the first (false).
+    /// Success requires stable inventories and a confirmed EndOfSync.
     pub fn sync_snapshot(
         mut self,
         timeout: Duration,
@@ -176,6 +176,8 @@ impl SerialSession {
         Ok((system, skipped))
     }
 
+    /// Read selected RAM databases one at a time. A successful return includes EndOfSync.
+    /// The callback receives private records as well as public ones.
     pub fn retrieve(
         mut self,
         timeout: Duration,
