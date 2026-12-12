@@ -6,7 +6,7 @@
 | --- | --- |
 | Phase 01 原版 Direct Serial 對照 | Complete |
 | Phase 02 Rust 唯讀 DLP 與 CLI | Complete |
-| Phase 03 雙平台模擬器與實機驗證 | In progress |
+| Phase 03 雙平台模擬器與實機驗證 | Complete |
 
 ## Phase 01 原版 Direct Serial 對照
 
@@ -27,6 +27,8 @@ Status: Complete
 
 ## Phase 03 雙平台模擬器與實機驗證
 
+Status: Complete
+
 - 使用者確認 Linux 日常回歸使用 Debian WSL2 的 CloudpilotEmu，實機驗收採 Linux 建置經 WSL2 PTY 橋接至 Windows COM8。Windows 模擬器指定使用 SerialLoom 虛擬 COM 配對，等使用者回家自行安裝，驗證後保留供後續測試。文件修訂起點為 `f6eb4f41c162ef2f6f18726da2731a0b34a21701`。本輪更新 M3 計畫、進度紀錄、根目錄 README、Palm OS 工具 README 和既有本機 `status.md`。
 - Debian 13.8 WSL2／CloudpilotEmu 2.3.0／HandEra 330／Palm OS 3.5.2。以 CLI 完成兩次同步，同一 PTY 可重連。Palm 顯示 `HotSync operation complete.`。Verification: `python3 target/m3-compare.py /tmp/pilot-link-m3.zrc9h4i3 /tmp/pilot-link-m3.b33xxt2m` PASS。與原版逐欄核對 ROM `03523000`、DLP 1.2 及 12 筆資料庫的名稱、type、creator，兩次均一致。端點追蹤確認每輪只有 `ReadSysInfo`、`OpenConduit`、`ReadDBList`（兩次）及 `EndOfSync`，並收到 `EndOfSync` 成功回應。
 - 同一模擬器工作階段在 `OpenConduit` 送達前點 Palm 的 Cancel。Palm 送出 PADP Abort，交易 `ff`，內容 `08 00 00 00`。修正前 CLI 等到 ACK 逾時；修正後 CLI 回報 `OpenConduit: Palm cancelled HotSync`，退出碼 1。保留測試畫面、追蹤及輸出於 WSL2 的 `/tmp/pilot-link-m3.zdh6gk_e`（修正前）和 `/tmp/pilot-link-m3.ag_2jf42`（修正後）。
@@ -36,12 +38,15 @@ Status: Complete
 - Verification: `python3 target/m3-wsl-com.py ref-short` PASS。依使用者核准，橋接僅把原版送出的長格式 PADP 標頭換成短格式，並重算 SLP 長度和校驗。保留 DLP 命令及資料、交易編號、交握、鮑率與實機的回應。原版 0.12.5 取得 63 筆資料庫並收到 `EndOfSync` 成功回應。保留 `target/m3-wsl-com-ref-short.trace` 及 `.log`。
 - Verification: `python3 target/m3-wsl-com.py linux linux-1` 和 `python3 target/m3-wsl-com.py linux linux-2` PASS。依使用者核准，Debian 13.8 WSL2 CLI 經 `/dev/pts/1` 和 Windows COM8 在 9600 baud 與 HandEra 330／Palm OS 3.5.3 完成唯讀 HotSync，兩次退出碼 0。Rust 的橋接原樣傳送串列資料。保留 `target/m3-wsl-com-linux-*.trace` 及 `.log`。
 - Verification: `python target/m3-real-compare.py target/m3-com8-final-1.stdout target/m3-com8-final-2.stdout target/m3-wsl-com-linux-1.log target/m3-wsl-com-linux-2.log` PASS。Windows 與 Debian 的四份實機輸出與經 PADP 標頭轉換時原版取得的 ROM `03533000`、DLP 1.2、全部 63 筆資料庫的名稱、type 和 creator 完全一致。
+- 使用者於 2026-12-12 安裝完成 SerialLoom，並授權繼續 Windows 模擬器驗證。本輪基準為 `c3e8d059feda4cabb7fb6415777640d7701198d3`，四項既有未追蹤檔案見 M3 計畫，本輪追蹤變更限本紀錄。SerialLoom 0.5.0 建立 `COM7 ↔ COM13`，Windows 於測試後仍將兩埠列為正常。保留 SerialLoom 與配對供後續測試。
+- Verification: `cargo build --verbose` PASS。Windows GNU／Rust 1.100.1 在本輪基準重新建置 CLI。Verification: `node target/m3-windows-emulator.cjs COM7 COM13` PASS。使用 Edge `158.0.4370.61`、CloudpilotEmu 2.3.0、HandEra 330／Palm OS 3.5.2，沿用 Phase 01 相同 ROM。橋接程式持續開啟 `COM7`，同一個 Palm 模擬器工作階段從 Local／Direct Serial 發起兩次同步。第一次 CLI 正常結束後，第二個 CLI 程序重新開啟 `COM13`。兩次都列出 12 筆 RAM 資料庫、退出碼 0，Palm 皆顯示 `HotSync operation complete.`。
+- Verification: `python3 target/m3-compare.py /tmp/pilot-link-m3.zrc9h4i3 /mnt/g/Rust/pilot-link-rs/target/m3-windows-emulator-OgXNOg` PASS。兩次的 ROM `03523000`、DLP 1.2、全部 12 筆資料庫名稱、type 和 creator 皆符合 Phase 01 原版結果。橋接紀錄確認每輪只有 `ReadSysInfo`、`OpenConduit`、`ReadDBList`（兩次）與 `EndOfSync`，且收到 `EndOfSync` 成功回應。CLI 輸出、雙向封包及兩張完成畫面保存於本機 `target/m3-windows-emulator-OgXNOg/`。
 
 | 環境 | 結果 |
 | --- | --- |
 | Debian WSL2／CloudpilotEmu 2.3.0／HandEra 330／Palm OS 3.5.2 | PASS。兩次完成、原版資料比對、取消及重連。 |
-| Windows GNU／CloudpilotEmu 2.3.0／HandEra 330／Palm OS 3.5.2 | `UNVERIFIED`。等使用者回家安裝 SerialLoom 後，經虛擬 COM 配對測試完整唯讀 HotSync 與重連。 |
+| Windows GNU／CloudpilotEmu 2.3.0／HandEra 330／Palm OS 3.5.2 | PASS。SerialLoom `COM7 ↔ COM13`，同一模擬器工作階段兩次完成、原版資料比對及同埠重連。 |
 | Windows GNU／HandEra 330／Palm OS 3.5.3／COM8，9600 baud | PASS。CLI 完成、重連及原版資料比對通過。使用者確認另外重跑一次的 Palm 完成畫面。 |
 | Debian WSL2／HandEra 330／Palm OS 3.5.3／PTY 橋接至 COM8，9600 baud | PASS。CLI 兩次完成、重連及原版資料比對通過。使用者確認其中一次的 Palm 完成畫面。 |
 
-原生 Linux 驅動直接控制 AX99100 仍為 `UNVERIFIED`，屬於獨立的硬體相容性測試。M3 矩陣剩 Windows 模擬器待驗證，里程碑待驗收。依專案流程，PR 在里程碑驗收後提交。
+M3 核准的四組模擬器與實機矩陣均已通過。原生 Linux 驅動直接控制 AX99100 仍為 `UNVERIFIED`，屬於獨立的硬體相容性測試。里程碑待使用者驗收，PR 與其 Ubuntu CI 依專案流程在驗收後執行。
