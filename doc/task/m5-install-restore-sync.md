@@ -21,3 +21,10 @@
 - Debian 13.8 WSL2，CloudpilotEmu 2.3.0／HandEra 330／Palm OS 3.5.2。以 M4 隔離快照 SHA-256 `69b9e4ae929220e208293916c0f879e98d0f2b2ffd60f5ad4b92e4c3609bbede` 重載兩次，確認皆為 14 庫、DLP 1.2。執行 `python3 target/m5/run.py duplicate`，在 PTY 副本以原版直接建立同名 M4Records，回傳 -301、Palm 9，重連讀回舊庫逐位元組相同。
 - `python3 target/m5/run.py single` 初次單檔均通過，後續 backup 在 MemoDB 失敗。原始 ReadDBList 的備份日期為 00 00 00 00 00 00 05 43。原版 dlp_ptohdate 以年份 0 表示無日期。修正前副本 `cargo test --offline --manifest-path target/m5/before/Cargo.toml --target-dir target/m5/red zero_year_means` 在該輸入回傳 InvalidData，修正後 `cargo test zero_year_means` 通過。重跑同一流程成功，備份 14 庫略過 2 庫。
 - `python3 target/m5/check.py /tmp/pilot-link-m5.ifwhwux5` 在備份完成後通過。M4 匯出樣本僅將名稱改為 M5，PDB SHA-256 `65179fde43ff650a7e6321c20255ee868298cd5ed1462ef09ef4c4a5799aa33e`，PRC `4419ecc4d1d88142b3e6d37b3869efd572477418fe61b4321aa0d4b9e90e0f4a`。獨立解析比對 fetch 和 backup，只有建立時間、修改時間及修改序號不同。待批次、故障與 Windows 矩陣。
+
+## 04 故障處理、CLI 回歸與使用說明
+
+- 補上空間不足、禁止應用程式和程式碼資源、明示套用及 Linux 連結測試。收到確定的 Palm 寫入錯誤時嘗試關閉並回報非正常同步結束，傳輸不明時釋放連線。README 說明樣本、大小限制、預檢及復原。臨時驗證工具與快照未納入提交。
+- Rust 1.100.1，Windows GNU 與 Debian 13.8 WSL2 PilotLinkM1 在根目錄分別執行 `cargo build --verbose`、`cargo test`、`cargo test --verbose` 全通過，兩平台各 20 項函式庫、5 項 CLI、0 項文件測試。Linux 使用 CARGO_TARGET_DIR=/tmp/pilot-link-m5-target。第一次 Windows 測試腳本誤將 test 拆為字元，改用字串陣列後確認兩套完整結果。變更檔 rustfmt 檢查通過。建置仍有既有警告。
+- Windows 首次 COM13 存取被拒。經使用者授權，確認 HotSync Manager 已退出、COM13 可正常開啟，未強制終止程序。Windows 單檔測試 target/m5-win-Er8f3r 通過。Linux 原版 pilot-xfer -i 與 -r 分別為 /tmp/pilot-link-m5.j7zg94pd、/tmp/pilot-link-m5.hh650rnr，兩者獨立讀回核對均通過。
+- 斷線後模擬器按取消並等待仍無法重連，畫面持續 Canceling。改在同一副本軟重設、保留 RAM，重連 list 與 fetch 舊庫成功。另以全新副本驗證重跑。待完成矩陣彙整、容量不足和批次復原。

@@ -470,6 +470,35 @@ mod tests {
     }
 
     #[test]
+    fn apply_is_explicit_and_only_for_imports() {
+        let args = |s: &str| {
+            s.split_whitespace()
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+                .into_iter()
+        };
+        assert!(
+            !options("install", args("--port COM13 --input sample.pdb"))
+                .unwrap()
+                .apply
+        );
+        assert!(
+            options("restore", args("--apply --port COM13 --input samples"))
+                .unwrap()
+                .apply
+        );
+        assert!(
+            options(
+                "restore",
+                args("--apply --apply --port COM13 --input samples")
+            )
+            .is_err()
+        );
+        assert!(options("list", args("--port COM13 --apply")).is_err());
+        assert!(options("install", args("--port COM13 --apply")).is_err());
+    }
+
+    #[test]
     fn validates_all_inputs_before_connecting() {
         let dir = env::temp_dir()
             .canonicalize()
@@ -491,6 +520,14 @@ mod tests {
         fs::write(&last, []).unwrap();
         assert!(inputs(&dir, true).is_err());
         fs::remove_file(last).unwrap();
+        #[cfg(unix)]
+        {
+            let link = dir.join("link.pdb");
+            std::os::unix::fs::symlink(&file, &link).unwrap();
+            assert!(inputs(&link, false).is_err());
+            assert!(inputs(&dir, true).is_err());
+            fs::remove_file(link).unwrap();
+        }
         fs::remove_file(file).unwrap();
         assert!(inputs(&dir, true).is_err());
         fs::remove_dir(dir).unwrap();

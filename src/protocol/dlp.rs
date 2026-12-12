@@ -76,8 +76,11 @@ impl fmt::Display for Error {
             }
             Self::Palm { command, status } => {
                 write!(formatter, "{command}: Palm DLP status 0x{status:04x}")?;
-                if *status == SYNC_ERROR {
-                    write!(formatter, " (sync error or cancellation)")?;
+                match *status {
+                    SYNC_ERROR => write!(formatter, " (sync error or cancellation)")?,
+                    3 | 0x10 => write!(formatter, " (insufficient memory or storage)")?,
+                    9 => write!(formatter, " (database already exists)")?,
+                    _ => (),
                 }
                 Ok(())
             }
@@ -356,6 +359,12 @@ fn install_batch(request: &mut Request<'_>, databases: &[Database], apply: bool)
     if apply {
         for (index, db) in databases.iter().enumerate() {
             if let Err(e) = create_and_verify(request, &system, db) {
+                // A Palm error is a completed transaction. On lost transport,
+                // drop the session without reusing an uncertain transaction ID.
+                if let Error::Palm { status, .. } = &e {
+                    let reason = if matches!(status, 3 | 0x10) { 1 } else { 3 };
+                    let _ = request(END_OF_SYNC, &[0, reason]);
+                }
                 return Err(io::Error::other(format!(
                     "{index} verified, {} possibly partial, {} not started: {e}",
                     String::from_utf8_lossy(&db.header.info.name),
@@ -458,6 +467,9 @@ fn create_and_verify(
         return written;
     }
     let closed = request(CLOSE_DB, &[handle]).and_then(|r| expect_no_arguments(CLOSE_DB, &r));
+    if matches!(closed, Err(Error::Transport { .. })) {
+        return closed;
+    }
     written?;
     closed?;
     let mut entries = database_list(request, system)?
@@ -1042,5 +1054,70 @@ mod tests {
         .unwrap_err();
         assert!(matches!(err, Error::Transport { .. }));
         assert!(steps.next().is_none());
+    }
+
+    #[test]
+    fn out_of_space_closes_handle_and_stops_the_batch() {
+        let mut bytes = [0; 80];
+        bytes[0] = b'A';
+        bytes[33] = 1;
+        bytes[60..68].copy_from_slice(b"DATAM5aa");
+        let mut first = crate::palm_file::read_database(&bytes).unwrap();
+        first.items.push(Item::Resource {
+            kind: *b"TEST",
+            id: 12,
+            data: vec![42],
+        });
+        bytes[0] = b'B';
+        let second = crate::palm_file::read_database(&bytes).unwrap();
+        let mut script = [
+            (READ_SYS_INFO, sysinfo_reply(true)),
+            (OPEN_CONDUIT, vec![0xae, 0, 0, 0]),
+            (READ_DB_LIST, vec![0x96, 0, 0, 5]),
+            (CREATE_DB, vec![0x98, 1, 0, 0, 0x20, 1, 2]),
+            (WRITE_RESOURCE, vec![0xa4, 0, 0, 16]),
+            (CLOSE_DB, vec![0x99, 0, 0, 0]),
+            (END_OF_SYNC, vec![0xaf, 0, 0, 0]),
+        ]
+        .into_iter();
+        let error = install_batch(
+            &mut |cmd, args| {
+                let (expected, reply) = script.next().unwrap();
+                assert_eq!(cmd, expected);
+                match cmd {
+                    WRITE_RESOURCE => assert_eq!(args, b"\x02\0TEST\0\x0c\0\x01*"),
+                    CLOSE_DB => assert_eq!(args, [2]),
+                    END_OF_SYNC => assert_eq!(args, [0, 1]),
+                    _ => (),
+                }
+                Ok(reply)
+            },
+            &[first, second],
+            true,
+        )
+        .unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("0 verified, A possibly partial, 1 not started")
+        );
+        assert!(script.next().is_none());
+    }
+
+    #[test]
+    fn rejects_applications_and_non_test_resources() {
+        let mut bytes = [0; 80];
+        bytes[0] = b'A';
+        bytes[33] = 1;
+        bytes[60..68].copy_from_slice(b"applM5aa");
+        let mut db = crate::palm_file::read_database(&bytes).unwrap();
+        assert!(db.validate_install().is_err());
+        db.header.info.database_type = *b"DATA";
+        db.items.push(Item::Resource {
+            kind: *b"code",
+            id: 1,
+            data: vec![0],
+        });
+        assert!(db.validate_install().is_err());
     }
 }
