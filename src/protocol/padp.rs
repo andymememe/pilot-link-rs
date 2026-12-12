@@ -151,12 +151,38 @@ fn send_message(
     deadline: Instant,
 ) -> io::Result<Option<Frame>> {
     let length = u16::try_from(command.len()).map_err(|_| invalid("PADP command too large"))?;
-    let mut payload = vec![DATA, FIRST | LAST];
-    payload.extend(length.to_be_bytes());
-    payload.extend(command);
-    let frame = Frame::hotsync(transaction, payload);
+    const MTU: usize = 1024;
+    for (i, chunk) in command.chunks(MTU).enumerate() {
+        let offset = (i * MTU) as u16;
+        let frame = outgoing(transaction, length, offset, chunk);
+        if let Some(reply) = send_fragment(link, &frame, last_fragment, deadline)? {
+            return Ok(Some(reply));
+        }
+    }
+    Ok(None)
+}
+
+fn outgoing(transaction: u8, length: u16, offset: u16, chunk: &[u8]) -> Frame {
+    let mut flags = if offset == 0 { FIRST } else { 0 };
+    if usize::from(offset) + chunk.len() == usize::from(length) {
+        flags |= LAST;
+    }
+    let mut payload = vec![DATA, flags];
+    payload.extend(if offset == 0 { length } else { offset }.to_be_bytes());
+    payload.extend(chunk);
+    Frame::hotsync(transaction, payload)
+}
+
+fn send_fragment(
+    link: &mut Link,
+    frame: &Frame,
+    last_fragment: Option<&Frame>,
+    deadline: Instant,
+) -> io::Result<Option<Frame>> {
+    let transaction = frame.transaction;
+    let sent = Packet::parse(&frame.payload)?;
     for _ in 0..SEND_ATTEMPTS {
-        link.send(&frame, deadline)?;
+        link.send(frame, deadline)?;
         let attempt_deadline = deadline.min(Instant::now() + ACK_WAIT);
         loop {
             match link.receive(attempt_deadline) {
@@ -175,8 +201,8 @@ fn send_message(
                             if ack.flags & MEMORY_ERROR != 0 {
                                 return Err(invalid("Palm reported a PADP memory error"));
                             }
-                            if (ack.flags & !LONG_SIZE) == FIRST | LAST
-                                && ack.size == command.len()
+                            if (ack.flags & !LONG_SIZE) == sent.flags
+                                && ack.size == sent.size
                                 && ack.body.is_empty()
                             {
                                 return Ok(None);
@@ -317,5 +343,17 @@ mod tests {
             io::ErrorKind::ConnectionAborted
         );
         assert!(check_abort(&frame, 0xff).is_ok());
+    }
+
+    #[test]
+    fn outgoing_fragments_use_total_then_offsets() {
+        let mut message = Message::default();
+        for (offset, flags, len) in [(0, FIRST, 1024), (1024, 0, 1024), (2048, LAST, 11)] {
+            let frame = outgoing(7, 2059, offset, &vec![42; len]);
+            let packet = Packet::parse(&frame.payload).unwrap();
+            assert_eq!(packet.flags, flags);
+            assert_eq!(message.push(packet, None).unwrap(), flags == LAST);
+        }
+        assert_eq!(message.bytes, vec![42; 2059]);
     }
 }
