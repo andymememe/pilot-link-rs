@@ -14,6 +14,22 @@ When the command is waiting, open HotSync on the handheld, select **Local → Di
 
 Use `--timeout-secs <seconds>` to change the timeout for the handshake and each DLP command from 30 seconds. Use `--max-baud <rate>` to cap the negotiated speed. The handshake starts at 9600 baud and the default upper limit is 115200 baud. Device and transport errors are reported on stderr with exit code 1. Invalid command-line arguments exit with code 2.
 
+## Read RAM databases over Network HotSync
+
+For `list`, `fetch` and `backup`, pass `net:` followed by the **local IPv4 address of the computer running the CLI**. Start the command first. The CLI accepts one connection on TCP 14238, prints the peer address on stderr, and exits after that operation. Start another command and tap HotSync again to reconnect.
+
+```sh
+cargo run --bin pilot-link -- list --port net:127.0.0.1
+cargo run --bin pilot-link -- fetch --name NetworkDB --output ./network-01 --port net:127.0.0.1
+cargo run --bin pilot-link -- backup --output ./network-backup-01 --port net:127.0.0.1
+```
+
+For the [emulator setup](tools/palm-os/README.md), enable CloudpilotEmu network redirection to a local proxy or Palm OS Simulator NetLib redirection. In HotSync choose **Modem Sync Prefs → Network**, set **Primary PC Address** to `127.0.0.1`, select **Modem** and tap the sync icon. Keep the proxy or simulator and CLI on the same host. Windows GNU and Debian WSL2 have been tested with CloudpilotEmu 2.3.0 (Sony CLIÉ T615C, OS 4.1) and Palm OS Simulator (Tungsten T, OS 5.0, Wine on Linux).
+
+**Use an isolated network only.** NetSync does not authenticate the peer or encrypt data. The first connection takes the session. For any non-loopback use, restrict inbound TCP 14238 to the test device in the host firewall before starting, bind to the reachable host interface, and enter that address on the Palm. Check the reported peer. WSL2 loopback tests do not establish LAN reachability. Exit the command and remove any temporary firewall rule after testing. No USB driver, administrator privileges or automatic firewall changes are required by the listener. Verified interoperability is limited to the emulator configurations above.
+
+There is no UDP discovery, wildcard bind, baud negotiation or network support for `install`, `restore` or `sync`. The timeout covers accepting and handshaking together, then each DLP command separately. If the port is busy, stop the competing HotSync manager or probe. On timeout check the Palm is awake, the IP address and redirection settings. Use a fresh output directory after an interrupted transfer. Backups can include private data.
+
 ## Fetch or back up RAM databases
 
 Choose a trusted, private parent directory on a local disk. Each command creates a **new** directory. Start Direct Serial HotSync as for `list` above. The same timeout and baud options apply.

@@ -117,13 +117,13 @@ impl Read for SerialRead<'_> {
 
 pub(super) fn deadline_after(timeout: Duration) -> io::Result<Instant> {
     let deadline = Instant::now().checked_add(timeout).ok_or_else(|| {
-        io::Error::new(io::ErrorKind::InvalidInput, "serial timeout is too large")
+        io::Error::new(io::ErrorKind::InvalidInput, "HotSync timeout is too large")
     })?;
     remaining(deadline)?;
     Ok(deadline)
 }
 
-fn remaining(deadline: Instant) -> io::Result<Duration> {
+pub(super) fn remaining(deadline: Instant) -> io::Result<Duration> {
     deadline
         .checked_duration_since(Instant::now())
         .filter(|duration| !duration.is_zero())
@@ -131,8 +131,5 @@ fn remaining(deadline: Instant) -> io::Result<Duration> {
 }
 
 fn timeout() -> io::Error {
-    io::Error::new(
-        io::ErrorKind::TimedOut,
-        "timed out waiting for serial HotSync",
-    )
+    io::Error::new(io::ErrorKind::TimedOut, "timed out waiting for HotSync")
 }

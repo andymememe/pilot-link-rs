@@ -6,6 +6,7 @@
 use std::{fmt, io, time::Duration};
 
 use super::{
+    net::NetSession,
     padp::Exchange,
     serial::{SerialSession, deadline_after},
 };
@@ -182,39 +183,83 @@ impl SerialSession {
         mut self,
         timeout: Duration,
         name: Option<&[u8]>,
-        mut save: impl FnMut(&Database) -> io::Result<()>,
-        mut skip: impl FnMut(&[u8], &str),
+        save: impl FnMut(&Database) -> io::Result<()>,
+        skip: impl FnMut(&[u8], &str),
     ) -> io::Result<()> {
-        let mut request = self.requests(timeout);
-        let (_, entries) = enumerate(&mut request).map_err(io::Error::other)?;
-        if let Some(name) = name {
-            if entries.iter().filter(|e| e.info.name == name).count() != 1 {
-                return Err(io::Error::other("database name not found or ambiguous"));
-            }
+        retrieve(&mut self.requests(timeout), name, save, skip)
+    }
+}
+
+/// A single DLP operation on either transport. Device writes stay serial-only.
+pub enum ReadSession {
+    Serial(SerialSession),
+    Network(NetSession),
+}
+
+impl ReadSession {
+    fn requests(&mut self, timeout: Duration) -> Box<Request<'_>> {
+        match self {
+            Self::Serial(session) => Box::new(session.requests(timeout)),
+            Self::Network(session) => Box::new(move |command, argument| {
+                deadline_after(timeout)
+                    .and_then(|deadline| session.request(&encode(command, argument), deadline))
+                    .map_err(|source| Error::Transport {
+                        command: command_name(command),
+                        source,
+                    })
+            }),
         }
-        let mut seen = std::collections::HashSet::new();
-        for entry in entries {
-            let info = &entry.info;
-            if name.is_some_and(|n| n != info.name) {
+    }
+
+    pub fn list_ram_databases(mut self, timeout: Duration) -> Result<Inventory, Error> {
+        collect_inventory(self.requests(timeout))
+    }
+
+    pub fn retrieve(
+        mut self,
+        timeout: Duration,
+        name: Option<&[u8]>,
+        save: impl FnMut(&Database) -> io::Result<()>,
+        skip: impl FnMut(&[u8], &str),
+    ) -> io::Result<()> {
+        retrieve(&mut self.requests(timeout), name, save, skip)
+    }
+}
+
+fn retrieve(
+    request: &mut Request<'_>,
+    name: Option<&[u8]>,
+    mut save: impl FnMut(&Database) -> io::Result<()>,
+    mut skip: impl FnMut(&[u8], &str),
+) -> io::Result<()> {
+    let (_, entries) = enumerate(request).map_err(io::Error::other)?;
+    if let Some(name) = name {
+        if entries.iter().filter(|e| e.info.name == name).count() != 1 {
+            return Err(io::Error::other("database name not found or ambiguous"));
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    for entry in entries {
+        let info = &entry.info;
+        if name.is_some_and(|n| n != info.name) {
+            continue;
+        }
+        if let Some(reason) = entry.exclusion() {
+            if name.is_none() {
+                skip(&info.name, reason);
                 continue;
             }
-            if let Some(reason) = entry.exclusion() {
-                if name.is_none() {
-                    skip(&info.name, reason);
-                    continue;
-                }
-                if entry.pqa() {
-                    return Err(io::Error::other("PQA is not supported"));
-                }
+            if entry.pqa() {
+                return Err(io::Error::other("PQA is not supported"));
             }
-            if !seen.insert(info.name.clone()) {
-                return Err(io::Error::other("duplicate database name"));
-            }
-            let db = read_db(&mut request, entry).map_err(io::Error::other)?;
-            save(&db)?;
         }
-        finish(&mut request).map_err(io::Error::other)
+        if !seen.insert(info.name.clone()) {
+            return Err(io::Error::other("duplicate database name"));
+        }
+        let db = read_db(request, entry).map_err(io::Error::other)?;
+        save(&db)?;
     }
+    finish(request).map_err(io::Error::other)
 }
 
 fn collect_inventory(
