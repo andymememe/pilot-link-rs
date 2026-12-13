@@ -8,3 +8,4 @@ pub mod padp;
 pub mod serial;
 pub mod slp;
 pub mod socket;
+pub mod usb;

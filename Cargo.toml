@@ -9,6 +9,7 @@ name = "pilot_link"
 path = "src/lib.rs"
 
 [dependencies]
+nusb = "0.2.9"
 serialport = { version = "4.10.1", default-features = false }
 serde = "1.0.137"
 serde_derive = "1.0.137"
