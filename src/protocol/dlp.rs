@@ -182,39 +182,47 @@ impl SerialSession {
         mut self,
         timeout: Duration,
         name: Option<&[u8]>,
-        mut save: impl FnMut(&Database) -> io::Result<()>,
-        mut skip: impl FnMut(&[u8], &str),
+        save: impl FnMut(&Database) -> io::Result<()>,
+        skip: impl FnMut(&[u8], &str),
     ) -> io::Result<()> {
-        let mut request = self.requests(timeout);
-        let (_, entries) = enumerate(&mut request).map_err(io::Error::other)?;
-        if let Some(name) = name {
-            if entries.iter().filter(|e| e.info.name == name).count() != 1 {
-                return Err(io::Error::other("database name not found or ambiguous"));
-            }
+        retrieve(&mut self.requests(timeout), name, save, skip)
+    }
+}
+
+fn retrieve(
+    request: &mut Request<'_>,
+    name: Option<&[u8]>,
+    mut save: impl FnMut(&Database) -> io::Result<()>,
+    mut skip: impl FnMut(&[u8], &str),
+) -> io::Result<()> {
+    let (_, entries) = enumerate(request).map_err(io::Error::other)?;
+    if let Some(name) = name {
+        if entries.iter().filter(|e| e.info.name == name).count() != 1 {
+            return Err(io::Error::other("database name not found or ambiguous"));
         }
-        let mut seen = std::collections::HashSet::new();
-        for entry in entries {
-            let info = &entry.info;
-            if name.is_some_and(|n| n != info.name) {
+    }
+    let mut seen = std::collections::HashSet::new();
+    for entry in entries {
+        let info = &entry.info;
+        if name.is_some_and(|n| n != info.name) {
+            continue;
+        }
+        if let Some(reason) = entry.exclusion() {
+            if name.is_none() {
+                skip(&info.name, reason);
                 continue;
             }
-            if let Some(reason) = entry.exclusion() {
-                if name.is_none() {
-                    skip(&info.name, reason);
-                    continue;
-                }
-                if entry.pqa() {
-                    return Err(io::Error::other("PQA is not supported"));
-                }
+            if entry.pqa() {
+                return Err(io::Error::other("PQA is not supported"));
             }
-            if !seen.insert(info.name.clone()) {
-                return Err(io::Error::other("duplicate database name"));
-            }
-            let db = read_db(&mut request, entry).map_err(io::Error::other)?;
-            save(&db)?;
         }
-        finish(&mut request).map_err(io::Error::other)
+        if !seen.insert(info.name.clone()) {
+            return Err(io::Error::other("duplicate database name"));
+        }
+        let db = read_db(request, entry).map_err(io::Error::other)?;
+        save(&db)?;
     }
+    finish(request).map_err(io::Error::other)
 }
 
 fn collect_inventory(
