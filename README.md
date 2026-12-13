@@ -16,9 +16,11 @@ Use `--timeout-secs <seconds>` to change the timeout for the handshake and each 
 
 ## Read RAM databases over native USB
 
-USB is experimental. The USB protocol tests use synthetic peers. The Windows and Linux emulator runs cover the shared DLP operations over serial and TCP. Physical USB compatibility with the Palm m515, Palm TX and Sony CLIÉ PEG-TH55 is still unverified. See the [M6.1 test record](doc/task/m6.1-usb.md).
+USB is experimental. A Palm TX running Palm OS 5.4.9 completed repeated inventories and single PDB and PRC exports on Windows with WinUSB and Debian under WSL2. A full TX backup failed on a resource larger than 65,535 bytes. Keep any output marked `.incomplete` separate from verified backups. See the [M6.1 test record](doc/task/m6.1-usb.md) for coverage and limitations.
 
 Connect one handheld with a data-capable cradle or cable. Close any competing sync manager. Run one command and select local USB HotSync on the Palm, then press the sync button. Some handhelds only appear on the bus during HotSync. Run a new command and press the button again for each operation.
+
+The TX can appear as a charging device before HotSync. Leave it on the same USB port while the CLI waits for the sync interface. If a previous attempt stalled, cancel HotSync, reconnect the cable and start a fresh command before pressing the button.
 
 ```sh
 cargo run --bin pilot-link -- list --port usb: --timeout-secs 60
@@ -31,6 +33,8 @@ Use an exact name from the list and a fresh, private directory for each export. 
 - **Windows** — The [nusb backend](https://docs.rs/nusb/0.2.9/nusb/) uses WinUSB. Check Device Manager during HotSync for the driver bound to the handheld interface. A legacy Palm Desktop driver may own it. The CLI does not replace drivers. If a driver change is needed, stop and record the original driver, interface and rollback procedure first.
 - **Linux** — Check that the device appears in `lsusb` while syncing and the current user has access to its USB device node. A program or kernel driver such as `visor` may own the interface. The CLI does not detach kernel drivers, change permissions or reset devices.
 - **WSL2** — Follow the [Microsoft USB guide](https://learn.microsoft.com/en-us/windows/wsl/connect-usb) for prerequisites. With an approved usbipd-win setup, check `usbipd list` during HotSync, attach only the intended shared device to WSL, then confirm it appears in Linux before the handshake expires. Windows cannot use the same device concurrently. After testing, detach it and undo any temporary sharing. A WSL2 result only covers that forwarded path.
+
+For the TX on WSL2, keep the distribution running. Identify the device with `usbipd list` and share only that device with `usbipd bind --busid <BUSID>` in an administrator terminal. Press HotSync, then promptly run `usbipd attach --wsl --busid <BUSID>` after the sync interface appears. Start the Linux command immediately. Attaching the charging interface can lose the connection when the TX switches modes. Repeat the attach step for each new session. After testing, detach any active connection with `usbipd detach --busid <BUSID>`, then run `usbipd unbind --busid <BUSID>` as administrator and verify that the device is no longer shared.
 
 The candidate IDs are `0830:0003`, `0830:0061` and `054c:0144`. These IDs can be shared by several models. The CLI checks the active USB descriptors and the handheld's HotSync port table. Unknown IDs are ignored. For ambiguous devices, disconnect other handhelds and retry. On interface or endpoint errors, verify the driver, USB mode and model before retrying. The timeout covers discovery and negotiation together, then each DLP command separately. If unplugged, reconnect and start again with a new output directory. Treat directories containing `.incomplete` as partial and private.
 

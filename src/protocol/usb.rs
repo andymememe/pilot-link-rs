@@ -145,8 +145,21 @@ fn initialize(
     profile: Profile,
     ports: &Ports,
     mut query: impl FnMut(u8, u16) -> io::Result<Vec<u8>>,
-) -> io::Result<(u8, u8)> {
-    let pair = ports.select(&query(4, 20)?)?;
+) -> io::Result<Option<(u8, u8)>> {
+    let info = match query(4, 20) {
+        Ok(info) => info,
+        Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    // A charging TX re-enumerates on HotSync. Never use the charging handle for bulk I/O.
+    if profile == Profile::RepeatedInfo
+        && info.len() >= 12
+        && info[..2] == [1, 1]
+        && &info[4..8] == b"Grhc"
+    {
+        return Ok(None);
+    }
+    let pair = ports.select(&info)?;
     match profile {
         Profile::RepeatedInfo => {
             for _ in 0..2 {
@@ -161,7 +174,7 @@ fn initialize(
             }
         }
     }
-    Ok(pair)
+    Ok(Some(pair))
 }
 
 fn transfer_error(error: TransferError) -> io::Error {
@@ -173,7 +186,13 @@ fn transfer_error(error: TransferError) -> io::Error {
             io::ErrorKind::ConnectionAborted,
             "USB disconnected; reconnect and start HotSync again",
         ),
-        _ => error.into(),
+        _ => {
+            let source = io::Error::from(error);
+            io::Error::new(
+                source.kind(),
+                format!("USB transfer failed: {source}; reconnect and start HotSync again"),
+            )
+        }
     }
 }
 
@@ -184,7 +203,31 @@ struct Endpoints {
 
 impl Endpoints {
     fn open(deadline: Instant) -> io::Result<Self> {
-        let (info, profile) = wait_device(deadline)?;
+        let mut charging: Option<DeviceInfo> = None;
+        loop {
+            let (info, profile) = wait_device(deadline)?;
+            if let Some(previous) = &charging
+                && (info.bus_id() != previous.bus_id()
+                    || info.port_chain() != previous.port_chain()
+                    || info.vendor_id() != previous.vendor_id()
+                    || info.product_id() != previous.product_id())
+            {
+                return Err(invalid("Palm USB device changed while waiting for HotSync"));
+            }
+            if let Some(endpoints) = Self::try_open(&info, profile, deadline, charging.is_some())? {
+                return Ok(endpoints);
+            }
+            charging = Some(info);
+            thread::sleep(remaining(deadline)?.min(Duration::from_millis(500)));
+        }
+    }
+
+    fn try_open(
+        info: &DeviceInfo,
+        profile: Profile,
+        deadline: Instant,
+        charging: bool,
+    ) -> io::Result<Option<Self>> {
         remaining(deadline)?;
         let device = info.open().wait().map_err(|e| {
             io::Error::other(format!(
@@ -208,7 +251,7 @@ impl Endpoints {
                 "USB interface alternate setting changed during open",
             ));
         }
-        let (input, output) = initialize(profile, &ports, |request, length| {
+        let Some((input, output)) = initialize(profile, &ports, |request, length| {
             interface
                 .control_in(
                     ControlIn {
@@ -223,17 +266,25 @@ impl Endpoints {
                 )
                 .wait()
                 .map_err(|e| {
+                    // The old charging interface may stall just before Windows removes it.
+                    // Only the first query may request re-enumeration.
+                    if charging && matches!(e, TransferError::Stall | TransferError::Disconnected) {
+                        return io::Error::new(io::ErrorKind::WouldBlock, e);
+                    }
                     let error = transfer_error(e);
                     io::Error::new(
                         error.kind(),
                         format!("USB control request {request:#04x}: {error}"),
                     )
                 })
-        })?;
-        Ok(Self {
+        })?
+        else {
+            return Ok(None);
+        };
+        Ok(Some(Self {
             input: interface.endpoint(input).map_err(io::Error::other)?,
             output: interface.endpoint(output).map_err(io::Error::other)?,
-        })
+        }))
     }
 }
 
@@ -656,6 +707,34 @@ mod tests {
     }
 
     #[test]
+    fn usb_fault_explains_recovery() {
+        let error = transfer_error(TransferError::Fault);
+        assert!(error.to_string().contains("reconnect"));
+        assert!(
+            error
+                .to_string()
+                .contains(&TransferError::Fault.to_string())
+        );
+    }
+
+    #[test]
+    fn tx_waits_for_hotsync_before_selecting_bulk_endpoints() {
+        let ports = inspect(&[&[0x81, 2, 0x86, 7]]).unwrap();
+        let charging = initialize(Profile::RepeatedInfo, &ports, |_, _| {
+            Ok(b"\x01\x01\0\0Grhc\0\x67\0\0".to_vec())
+        });
+        assert_eq!(charging.unwrap(), None);
+        let switching = initialize(Profile::RepeatedInfo, &ports, |_, _| {
+            Err(io::ErrorKind::WouldBlock.into())
+        });
+        assert_eq!(switching.unwrap(), None);
+        let sync = initialize(Profile::RepeatedInfo, &ports, |_, _| {
+            Ok(b"\x01\x01\0\0cnys\0\x67\0\0".to_vec())
+        });
+        assert_eq!(sync.unwrap(), Some((0x86, 7)));
+    }
+
+    #[test]
     fn initialization_checks_each_control_response() {
         let ports = inspect(&[&[0x81, 1, 0x82, 2]]).unwrap();
         for (profile, expected) in [
@@ -672,7 +751,7 @@ mod tests {
                 })
             })
             .unwrap();
-            assert_eq!(result, (0x81, 1));
+            assert_eq!(result, Some((0x81, 1)));
             assert_eq!(calls, expected);
         }
         let mut count = 0;
