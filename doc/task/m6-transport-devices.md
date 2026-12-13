@@ -1,13 +1,13 @@
 # M6 傳輸與機型驗證紀錄
 
-2026-12-13 使用者核准 [M6 計畫](../milestone/m6-transport-devices.md)，先完成開發及模擬器測試。實機由使用者返家後協作，尚未驗收。起始版本與既有未追蹤項目見計畫。實作範圍為 src/protocol.rs、src/protocol/{dlp,serial,net}.rs、src/bin/pilot-link.rs、README.md 及本紀錄。只在回環測試，模擬器使用副本，逾時或回覆異常即結束工作階段。保留未完成目錄，重試使用新目錄。可切回串列，無需變更防火牆或持久設定。
+2026-12-13 使用者核准 [M6 計畫](../milestone/m6-transport-devices.md)，並確認 TCP／NetSync 只驗證模擬器。起始版本與既有未追蹤項目見計畫。實作範圍為 src/protocol.rs、src/protocol/{dlp,serial,net}.rs、src/bin/pilot-link.rs、README.md 及本紀錄。只在回環測試，模擬器使用副本，逾時或回覆異常即結束工作階段。保留未完成目錄，重試使用新目錄。可切回串列，無需變更防火牆或持久設定。
 
 ## Phase 01 共用讀取流程
 
 Status: Complete
 
 - Debian WSL2 的 CloudpilotEmu 2.3.0、Sony T615C 4.1 在回環執行原版 `pilot-xfer -p net:127.0.0.1 -l` 列出 24 庫，`-f MemoDB` 成功。測試對端觀察到交握交易 ff，回覆長度 22、50、8，後續 DLP 交易 0、1。
-- 保留 SerialSession API，抽出共用 retrieve 流程。待加入 TCP 與 NET、CLI、模擬器矩陣及實機。
+- 保留 SerialSession API，抽出共用 retrieve 流程。後續傳輸與模擬器結果見 Phase 02、03。
 - Verification: `cargo test` PASS（Windows GNU，20 + 11），`git diff --check` PASS。
 
 ## Phase 02 TCP／NetSync 與唯讀 CLI
@@ -40,8 +40,8 @@ Status: Complete
 - Sony 同快照兩平台 22 庫一致。Tungsten T 兩個獨立初始化副本有 5 庫不同（PhoneRegistryDB、psysLaunchDB、Queries、Saved Preferences、System MIDI Sounds）。假設差異來自副本，則同一副本換主機應一致。各副本重讀 13 庫均穩定，再讓 Windows PalmSim 經 WSL 回環轉送給 Linux CLI，與 Windows CLI 的 13 庫逐項一致。未假設兩次初始化會產生相同內容。
 - 測試期間曾遇代理埠不符、自動點擊未送達、模擬器休眠、測試日誌與輸出同名及 WSL／Windows 切換時埠占用。修正測試環境、喚醒及分開端點重跑，最終逐格通過。代理與測試程序已關閉。未提交快照、備份或封包。
 
-## 待完成
+## 驗收狀態
 
-- Windows 與 Debian WSL2 的 Palm TX／TH55 各兩組 Wi-Fi 實機皆 UNVERIFIED。使用者返家後先核對實際 OS 與網路路徑，按計畫驗證。未宣告 M6 完整技術驗證或驗收。
-- 第一個增量起初因 GPG 簽章逾時延後提交。簽章恢復後已驗證並推送 bfd8799。未變更 Git 簽章設定。待實機驗證及使用者驗收後再建立 PR。
+- 2026-12-13 使用者確認 NetSync 僅以模擬器驗證，並在四組網路與兩組串列模擬器測試通過後驗收 M6，授權提交 PR。USB 和 Bluetooth 另案規劃。
+- 已驗證並推送簽章提交 bfd8799 與 8f8fe8f。驗收後僅更新文件，沿用 8f8fe8f 的程式碼與測試結果。
 - 規劃提案檢查通過。主工作樹 retrospective 的 OUTSIDE_APPROVAL 僅涉及既有的 .codegraph/.gitignore、AGENTS.md、pilot-link-0.12.5.code-workspace、status.md。四檔在規劃前已存在，最後修改時間早於本輪，未納入 M6。保留原始結果，另在基準的隔離副本核對八個交付檔，嚴格檢查通過。
