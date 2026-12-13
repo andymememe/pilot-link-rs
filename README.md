@@ -14,6 +14,26 @@ When the command is waiting, open HotSync on the handheld, select **Local → Di
 
 Use `--timeout-secs <seconds>` to change the timeout for the handshake and each DLP command from 30 seconds. Use `--max-baud <rate>` to cap the negotiated speed. The handshake starts at 9600 baud and the default upper limit is 115200 baud. Device and transport errors are reported on stderr with exit code 1. Invalid command-line arguments exit with code 2.
 
+## Read RAM databases over native USB
+
+USB is experimental. The USB protocol tests use synthetic peers. The Windows and Linux emulator runs cover the shared DLP operations over serial and TCP. Physical USB compatibility with the Palm m515, Palm TX and Sony CLIÉ PEG-TH55 is still unverified. See the [M6.1 test record](doc/task/m6.1-usb.md).
+
+Connect one handheld with a data-capable cradle or cable. Close any competing sync manager. Run one command and select local USB HotSync on the Palm, then press the sync button. Some handhelds only appear on the bus during HotSync. Run a new command and press the button again for each operation.
+
+```sh
+cargo run --bin pilot-link -- list --port usb: --timeout-secs 60
+cargo run --bin pilot-link -- fetch --port usb: --name MemoDB --output ./usb-memo-01
+cargo run --bin pilot-link -- backup --port usb: --output ./usb-backup-01
+```
+
+Use an exact name from the list and a fresh, private directory for each export. Read-only access includes private records and the files are unencrypted. Only back up data you are authorized to read. USB rejects baud settings, device suffixes, install, restore and sync. It never falls back to a serial port or network listener.
+
+- **Windows** — The [nusb backend](https://docs.rs/nusb/0.2.9/nusb/) uses WinUSB. Check Device Manager during HotSync for the driver bound to the handheld interface. A legacy Palm Desktop driver may own it. The CLI does not replace drivers. If a driver change is needed, stop and record the original driver, interface and rollback procedure first.
+- **Linux** — Check that the device appears in `lsusb` while syncing and the current user has access to its USB device node. A program or kernel driver such as `visor` may own the interface. The CLI does not detach kernel drivers, change permissions or reset devices.
+- **WSL2** — Follow the [Microsoft USB guide](https://learn.microsoft.com/en-us/windows/wsl/connect-usb) for prerequisites. With an approved usbipd-win setup, check `usbipd list` during HotSync, attach only the intended shared device to WSL, then confirm it appears in Linux before the handshake expires. Windows cannot use the same device concurrently. After testing, detach it and undo any temporary sharing. A WSL2 result only covers that forwarded path.
+
+The candidate IDs are `0830:0003`, `0830:0061` and `054c:0144`. These IDs can be shared by several models. The CLI checks the active USB descriptors and the handheld's HotSync port table. Unknown IDs are ignored. For ambiguous devices, disconnect other handhelds and retry. On interface or endpoint errors, verify the driver, USB mode and model before retrying. The timeout covers discovery and negotiation together, then each DLP command separately. If unplugged, reconnect and start again with a new output directory. Treat directories containing `.incomplete` as partial and private.
+
 ## Read RAM databases over Network HotSync
 
 For `list`, `fetch` and `backup`, pass `net:` followed by the **local IPv4 address of the computer running the CLI**. Start the command first. The CLI accepts one connection on TCP 14238, prints the peer address on stderr, and exits after that operation. Start another command and tap HotSync again to reconnect.

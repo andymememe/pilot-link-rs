@@ -1,6 +1,8 @@
 //! One native Palm USB HotSync operation. No driver changes or device resets.
 use std::{
-    io, thread,
+    collections::VecDeque,
+    io::{self, Read},
+    thread,
     time::{Duration, Instant},
 };
 
@@ -10,7 +12,12 @@ use nusb::{
     transfer::{Buffer, Bulk, ControlIn, ControlType, In, Out, Recipient, TransferError},
 };
 
-use super::serial::remaining;
+use super::{
+    cmp,
+    net::NetSession,
+    padp::Exchange,
+    serial::{Link, deadline_after, remaining},
+};
 
 fn invalid(reason: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, reason)
@@ -107,7 +114,11 @@ impl Ports {
         let entries = entries
             .get(..usize::from(*count) * 8)
             .ok_or_else(|| invalid("truncated Palm port table"))?;
-        let mut sync = entries.chunks_exact(8).filter(|e| &e[..4] == b"cnys");
+        let mut sync = entries
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .filter(|e| &e[..4] == b"cnys");
         let entry = sync
             .next()
             .ok_or_else(|| invalid("missing USB HotSync port"))?;
@@ -185,7 +196,18 @@ impl Endpoints {
             return Err(invalid("USB device changed during open"));
         }
         let ports = Ports::inspect(device.active_configuration().map_err(io::Error::other)?)?;
-        let interface = device.claim_interface(ports.interface).wait().map_err(|e| io::Error::other(format!("claiming USB interface {} (check driver, permissions and competing software): {e}", ports.interface)))?;
+        remaining(deadline)?;
+        let interface = device.claim_interface(ports.interface).wait().map_err(|e| {
+            io::Error::other(format!(
+                "claiming USB interface {} (check driver, permissions and competing software): {e}",
+                ports.interface
+            ))
+        })?;
+        if !matches!(interface.descriptor(), Some(desc) if desc.alternate_setting() == 0) {
+            return Err(invalid(
+                "USB interface alternate setting changed during open",
+            ));
+        }
         let (input, output) = initialize(profile, &ports, |request, length| {
             interface
                 .control_in(
@@ -200,7 +222,13 @@ impl Endpoints {
                     remaining(deadline)?,
                 )
                 .wait()
-                .map_err(transfer_error)
+                .map_err(|e| {
+                    let error = transfer_error(e);
+                    io::Error::new(
+                        error.kind(),
+                        format!("USB control request {request:#04x}: {error}"),
+                    )
+                })
         })?;
         Ok(Self {
             input: interface.endpoint(input).map_err(io::Error::other)?,
@@ -209,9 +237,364 @@ impl Endpoints {
     }
 }
 
+trait BulkIo: Send {
+    fn packet(&mut self, timeout: Duration) -> io::Result<Vec<u8>>;
+    fn send(&mut self, bytes: &[u8], timeout: Duration) -> io::Result<()>;
+}
+
+impl BulkIo for Endpoints {
+    fn packet(&mut self, timeout: Duration) -> io::Result<Vec<u8>> {
+        // One packet at a time: a full-sized last packet need not be followed by a ZLP.
+        self.input
+            .transfer_blocking(Buffer::new(self.input.max_packet_size()), timeout)
+            .into_result()
+            .map(Buffer::into_vec)
+            .map_err(transfer_error)
+    }
+
+    fn send(&mut self, bytes: &[u8], timeout: Duration) -> io::Result<()> {
+        let done = self.output.transfer_blocking(Buffer::from(bytes), timeout);
+        done.status.map_err(transfer_error)?;
+        if done.actual_len != bytes.len() {
+            return Err(io::Error::new(
+                io::ErrorKind::WriteZero,
+                "incomplete USB bulk write",
+            ));
+        }
+        Ok(())
+    }
+}
+
+pub(super) struct Pipe {
+    io: Box<dyn BulkIo>,
+    pending: VecDeque<u8>,
+}
+
+impl Pipe {
+    fn fill(&mut self, size: usize, deadline: Instant) -> io::Result<()> {
+        while self.pending.len() < size {
+            let bytes = self.io.packet(remaining(deadline)?)?;
+            self.pending.extend(bytes);
+        }
+        Ok(())
+    }
+
+    pub(super) fn read(&mut self, bytes: &mut [u8], deadline: Instant) -> io::Result<usize> {
+        if bytes.is_empty() {
+            return Ok(0);
+        }
+        remaining(deadline)?;
+        self.fill(1, deadline)?;
+        self.pending.read(bytes)
+    }
+
+    pub(super) fn send(&mut self, bytes: &[u8], deadline: Instant) -> io::Result<()> {
+        self.io.send(bytes, remaining(deadline)?)
+    }
+}
+
+enum Protocol {
+    Padp(Link, Exchange),
+    Net(NetSession),
+}
+
+/// A single native USB connection. Only exposed through the read-only DLP path.
+pub struct UsbSession(Protocol);
+
+impl UsbSession {
+    pub fn accept(timeout: Duration) -> io::Result<Self> {
+        let deadline = deadline_after(timeout)?;
+        let endpoints = Endpoints::open(deadline)?;
+        Self::handshake(Box::new(endpoints), deadline)
+    }
+
+    fn handshake(io: Box<dyn BulkIo>, deadline: Instant) -> io::Result<Self> {
+        let mut pipe = Pipe {
+            io,
+            pending: VecDeque::new(),
+        };
+        pipe.fill(10, deadline)?;
+        // Keep all bytes for the selected parser, even when the first USB
+        // packet also contains the start of the next frame.
+        match pipe.pending.make_contiguous()[..10] {
+            [0xbe, 0xef, 0xed, ..] => {
+                let mut link = Link::usb(pipe);
+                // Negotiate CMP's logical rate but never configure a UART on USB.
+                cmp::accept(&mut link, u32::MAX, deadline)?;
+                Ok(Self(Protocol::Padp(link, Exchange::default())))
+            }
+            [1, id, 0, 0, 0, 22, 0x90, 1, ..] => NetSession::usb(pipe, id, deadline)
+                .map(Protocol::Net)
+                .map(Self),
+            [0x90, 1, 0, 0, 0, 0, 0, 0, 0, 0x20] => {
+                // The original NET receiver synthesizes transaction 1 when
+                // the initial six-byte header is missing.
+                for byte in [1, 1, 0, 0, 0, 22].into_iter().rev() {
+                    pipe.pending.push_front(byte);
+                }
+                NetSession::usb(pipe, 1, deadline)
+                    .map(Protocol::Net)
+                    .map(Self)
+            }
+            _ => Err(invalid("unrecognized USB HotSync wake-up")),
+        }
+    }
+
+    pub(super) fn request(&mut self, data: &[u8], deadline: Instant) -> io::Result<Vec<u8>> {
+        match &mut self.0 {
+            Protocol::Padp(link, exchange) => exchange.request(link, data, deadline),
+            Protocol::Net(session) => session.request(data, deadline),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protocol::{dlp::ReadSession, slp::Frame};
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Default)]
+    struct Replay {
+        packets: VecDeque<Vec<u8>>,
+        writes: Arc<Mutex<Vec<Vec<u8>>>>,
+    }
+
+    impl BulkIo for Replay {
+        fn packet(&mut self, _: Duration) -> io::Result<Vec<u8>> {
+            self.packets
+                .pop_front()
+                .ok_or_else(|| transfer_error(TransferError::Disconnected))
+        }
+
+        fn send(&mut self, bytes: &[u8], _: Duration) -> io::Result<()> {
+            self.writes.lock().unwrap().push(bytes.to_vec());
+            Ok(())
+        }
+    }
+
+    impl Replay {
+        fn fragmented(bytes: &[u8]) -> Self {
+            let mut replay = Self::default();
+            replay.packets.push_back(Vec::new());
+            replay.packets.extend(bytes.chunks(7).map(<[u8]>::to_vec));
+            replay
+        }
+
+        fn start(self) -> io::Result<UsbSession> {
+            UsbSession::handshake(Box::new(self), Instant::now() + Duration::from_secs(2))
+        }
+    }
+
+    fn replies() -> [Vec<u8>; 4] {
+        [
+            vec![0x92, 1, 0, 0, 0x20, 10, 4, 0x10, 0x30, 0, 0, 0, 0, 0, 0, 0],
+            vec![0xae, 0, 0, 0],
+            vec![0x96, 0, 0, 5],
+            vec![0xaf, 0, 0, 0],
+        ]
+    }
+
+    fn list(peer: Replay) {
+        let session = ReadSession::Usb(peer.start().unwrap());
+        let inventory = session.list_ram_databases(Duration::from_secs(2)).unwrap();
+        assert!(inventory.databases.is_empty());
+        assert_eq!(inventory.system.rom_version, 0x04103000);
+    }
+
+    fn net_frame(id: u8, body: &[u8]) -> Vec<u8> {
+        let mut bytes = vec![1, id, 0, 0, 0, body.len() as u8];
+        bytes.extend(body);
+        bytes
+    }
+
+    fn net_handshake(headerless: bool) -> Vec<u8> {
+        let id = if headerless { 1 } else { 255 };
+        let mut wake = vec![0; 22];
+        wake[..2].copy_from_slice(&[0x90, 1]);
+        wake[9] = 0x20;
+        wake[13] = 8;
+        let mut bytes = if headerless {
+            wake
+        } else {
+            net_frame(id, &wake)
+        };
+        let mut answer = [0; 50];
+        answer[..2].copy_from_slice(&[0x92, 1]);
+        bytes.extend(net_frame(id, &answer));
+        bytes.extend(net_frame(id, &[0x93, 0, 0, 0, 0, 0, 0, 0]));
+        bytes
+    }
+
+    #[test]
+    fn net_wake_with_or_without_header_runs_dlp_through_end_of_sync() {
+        for headerless in [false, true] {
+            let mut bytes = net_handshake(headerless);
+            for (id, body) in replies().iter().enumerate() {
+                bytes.extend(net_frame(id as u8, body));
+            }
+            let peer = Replay::fragmented(&bytes);
+            let writes = peer.writes.clone();
+            list(peer);
+            let writes = writes.lock().unwrap();
+            assert_eq!(writes[0][1], if headerless { 1 } else { 255 });
+            assert_eq!(
+                writes.iter().map(|packet| packet[6]).collect::<Vec<_>>(),
+                [0x12, 0x13, 0x12, 0x2e, 0x16, 0x2f]
+            );
+        }
+    }
+
+    #[test]
+    fn cmp_wake_and_padp_replies_cross_bulk_boundaries() {
+        let frame = |id, payload| Frame::hotsync(id, payload).encode().unwrap();
+        let mut bytes = frame(255, vec![1, 0xc0, 0, 10, 1, 0, 1, 2, 0, 0, 0, 1, 0xc2, 0]);
+        bytes.extend(frame(255, vec![2, 0xc0, 0, 10]));
+        for (i, body) in replies().iter().enumerate() {
+            let mut data = vec![1, 0xc0, 0, body.len() as u8];
+            data.extend(body);
+            // PADP advances by two per DLP exchange, unlike NET.
+            bytes.extend(frame(2 * i as u8 + 1, data));
+        }
+        let peer = Replay::fragmented(&bytes);
+        let writes = peer.writes.clone();
+        list(peer);
+        let writes = writes.lock().unwrap();
+        let sent: Vec<_> = writes
+            .iter()
+            .filter(|packet| packet[10] == 1)
+            .map(|packet| packet[14])
+            .collect();
+        assert_eq!(sent, [2, 0x12, 0x2e, 0x16, 0x2f]);
+    }
+
+    #[test]
+    fn fetch_and_backup_read_one_nonempty_item_without_writes() {
+        use crate::protocol::dlp::Item;
+        for resource in [false, true] {
+            let mut page = vec![0; 58];
+            page[..11].copy_from_slice(&[0x96, 1, 0, 0, 0x20, 52, 0, 0, 0, 1, 48]);
+            page[13] = u8::from(resource);
+            page[14..22].copy_from_slice(b"DATAM4aa");
+            page[54..56].copy_from_slice(b"DB");
+            let item = if resource {
+                vec![
+                    0xa3, 1, 0, 0, 0x20, 13, b'T', b'E', b'S', b'T', 0, 7, 0, 0, 0, 3, 1, 2, 3,
+                ]
+            } else {
+                vec![
+                    0xa0, 1, 0, 0, 0x20, 13, 0, 0, 0, 7, 0, 0, 0, 3, 0, 0, 1, 2, 3,
+                ]
+            };
+            let [sys, open, not_found, end] = replies();
+            let mut bytes = net_handshake(false);
+            for (id, reply) in [
+                sys,
+                open,
+                page,
+                not_found,
+                vec![0x97, 1, 0, 0, 0x20, 1, 7],
+                vec![0xab, 1, 0, 0, 0x20, 2, 0, 1],
+                vec![0x9b, 0, 0, 5],
+                vec![0x9d, 0, 0, 5],
+                item,
+                vec![0x99, 0, 0, 0],
+                end,
+            ]
+            .iter()
+            .enumerate()
+            {
+                bytes.extend(net_frame(id as u8, reply));
+            }
+            for selection in [None, Some(b"DB".as_slice())] {
+                let peer = Replay::fragmented(&bytes);
+                let writes = peer.writes.clone();
+                let session = ReadSession::Usb(peer.start().unwrap());
+                let mut saved = 0;
+                session
+                    .retrieve(
+                        Duration::from_secs(2),
+                        selection,
+                        |db| {
+                            let expected = if resource {
+                                Item::Resource {
+                                    kind: *b"TEST",
+                                    id: 7,
+                                    data: vec![1, 2, 3],
+                                }
+                            } else {
+                                Item::Record {
+                                    uid: 7,
+                                    attributes: 0,
+                                    category: 0,
+                                    data: vec![1, 2, 3],
+                                }
+                            };
+                            assert_eq!(db.items, [expected]);
+                            saved += 1;
+                            Ok(())
+                        },
+                        |_, _| panic!("unexpected exclusion"),
+                    )
+                    .unwrap();
+                assert_eq!(saved, 1);
+                let writes = writes.lock().unwrap();
+                assert_eq!(writes[6][11], 0x90); // read-only, including private records
+                let commands: Vec<_> = writes[2..].iter().map(|packet| packet[6]).collect();
+                assert_eq!(
+                    commands,
+                    [
+                        0x12,
+                        0x2e,
+                        0x16,
+                        0x16,
+                        0x17,
+                        0x2b,
+                        0x1b,
+                        0x1d,
+                        if resource { 0x23 } else { 0x20 },
+                        0x19,
+                        0x2f
+                    ]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn malformed_or_disconnected_peer_never_completes_a_session() {
+        let peer = Replay::fragmented(&[0; 10]);
+        let writes = peer.writes.clone();
+        assert_eq!(
+            peer.start().err().unwrap().kind(),
+            io::ErrorKind::InvalidData
+        );
+        assert!(writes.lock().unwrap().is_empty());
+        let data = net_handshake(false);
+        let peer = Replay::fragmented(&data[..data.len() - 1]);
+        assert_eq!(
+            peer.start().err().unwrap().kind(),
+            io::ErrorKind::ConnectionAborted
+        );
+        let mut wrong = data.clone();
+        wrong.extend(net_frame(7, &replies()[0]));
+        let mut session = Replay::fragmented(&wrong).start().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(1);
+        assert_eq!(
+            session.request(&[0x12, 0], deadline).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+        assert_eq!(
+            session.request(&[0x19, 0], deadline).unwrap_err().kind(),
+            io::ErrorKind::NotConnected
+        );
+        let late = UsbSession::handshake(Box::new(Replay::default()), Instant::now());
+        assert_eq!(late.err().unwrap().kind(), io::ErrorKind::TimedOut);
+        assert_eq!(
+            transfer_error(TransferError::Cancelled).kind(),
+            io::ErrorKind::TimedOut
+        );
+    }
 
     fn config(interfaces: &[&[u8]]) -> Vec<u8> {
         let mut bytes = vec![9, 2, 0, 0, interfaces.len() as u8, 1, 0, 0x80, 50];

@@ -13,10 +13,11 @@ use pilot_link::protocol::{
     dlp::{Database, Inventory, ReadSession},
     net::{NetSession, valid_address},
     serial::SerialSession,
+    usb::UsbSession,
 };
 
 mod sync;
-const USAGE: &str = "Usage: pilot-link (list | fetch --name <database> --output <new-dir> | backup --output <new-dir> | install --input <file> [--apply] | restore --input <dir> [--apply] | sync --root <dir> --source <id> [--init] [--apply] [--allow-overwrite] [--allow-delete]) --port <serial port | net:local-IPv4> [--timeout-secs <seconds>] [--max-baud <rate>]";
+const USAGE: &str = "Usage: pilot-link (list | fetch --name <database> --output <new-dir> | backup --output <new-dir> | install --input <file> [--apply] | restore --input <dir> [--apply] | sync --root <dir> --source <id> [--init] [--apply] [--allow-overwrite] [--allow-delete]) --port <serial port | usb: | net:local-IPv4> [--timeout-secs <seconds>] [--max-baud <rate>]";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
 struct Options {
@@ -107,7 +108,7 @@ fn options(
                     .next()
                     .filter(|port| !port.is_empty() && !port.starts_with('-'));
                 if port.is_none() {
-                    return Err("--port requires a serial port or net:<local IPv4>");
+                    return Err("--port requires a serial port, usb: or net:<local IPv4>");
                 }
             }
             "--timeout-secs" if timeout.is_none() => {
@@ -143,10 +144,15 @@ fn options(
         cfg.validate(apply)?;
     }
     let port = port.ok_or("--port is required")?;
+    if port.starts_with("usb:") && port != "usb:" {
+        return Err("use --port usb: without a device suffix");
+    }
+    if (port == "usb:" || port.starts_with("net:"))
+        && (!matches!(command, "list" | "fetch" | "backup") || max_baud.is_some())
+    {
+        return Err("usb: and net: support only list, fetch and backup without --max-baud");
+    }
     let network = if let Some(host) = port.strip_prefix("net:") {
-        if !matches!(command, "list" | "fetch" | "backup") || max_baud.is_some() {
-            return Err("net: supports only list, fetch and backup without --max-baud");
-        }
         Some(
             host.parse()
                 .ok()
@@ -224,6 +230,12 @@ fn run(
         return Ok(());
     }
     let read_session = || match network {
+        None if port == "usb:" => {
+            eprintln!("Waiting for USB HotSync; connect one handheld and press HotSync");
+            UsbSession::accept(timeout)
+                .map(ReadSession::Usb)
+                .map_err(|e| format!("USB HotSync setup: {e}"))
+        }
         None => connect().map(ReadSession::Serial),
         Some(address) => {
             eprintln!("Waiting for Network HotSync on {address}:14238");
@@ -510,6 +522,31 @@ mod tests {
         );
         assert!(filename(b"cOm1", true).is_err());
         assert!(filename(b"NUL ", true).is_err());
+    }
+
+    #[test]
+    fn usb_accepts_only_read_commands_and_no_serial_options() {
+        let parse = |s: &str| {
+            let mut args = s.split_whitespace();
+            options(args.next().unwrap(), args.map(str::to_owned))
+        };
+        for line in [
+            "list --port usb:",
+            "fetch --name MemoDB --output dest --port usb:",
+            "backup --port usb: --output dest --timeout-secs 1",
+        ] {
+            assert_eq!(parse(line).unwrap().port, "usb:");
+        }
+        for line in [
+            "list --port usb:any",
+            "list --port usb: --max-baud 9600",
+            "install --input file --port usb:",
+            "restore --input dir --port usb: --apply",
+            "sync --root dir --source test --port usb:",
+            "backup --output dest --port usb: --apply",
+        ] {
+            assert!(parse(line).is_err(), "{line}");
+        }
     }
 
     #[test]

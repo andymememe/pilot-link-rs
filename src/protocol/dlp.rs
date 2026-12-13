@@ -3,12 +3,16 @@
 //! The Desktop Link Protocol (DLP) provides remote access to Palm OS data storage and other subsystems.
 //! DLP facilitates efficient data synchronization between desktop (PC, Macintosh, etc.) and Palm OS applications, database backup, installation of code patches, extensions, applications, and other databases, as well as Remote Interapplication Communication (RIAC) and Remote Procedure Calls (RPC).
 
-use std::{fmt, io, time::Duration};
+use std::{
+    fmt, io,
+    time::{Duration, Instant},
+};
 
 use super::{
     net::NetSession,
     padp::Exchange,
     serial::{SerialSession, deadline_after},
+    usb::UsbSession,
 };
 
 const READ_SYS_INFO: u8 = 0x12;
@@ -110,19 +114,9 @@ impl SerialSession {
         timeout: Duration,
     ) -> impl FnMut(u8, &[u8]) -> Result<Vec<u8>, Error> + '_ {
         let mut exchange = Exchange::default();
-        move |command, argument: &[u8]| {
-            let name = command_name(command);
-            let deadline = deadline_after(timeout).map_err(|source| Error::Transport {
-                command: name,
-                source,
-            })?;
-            exchange
-                .request(&mut self.link, &encode(command, argument), deadline)
-                .map_err(|source| Error::Transport {
-                    command: name,
-                    source,
-                })
-        }
+        requests(timeout, move |data, deadline| {
+            exchange.request(&mut self.link, data, deadline)
+        })
     }
 
     /// Check synthetic input and card 0 inventory without creating anything.
@@ -194,20 +188,33 @@ impl SerialSession {
 pub enum ReadSession {
     Serial(SerialSession),
     Network(NetSession),
+    Usb(UsbSession),
+}
+
+fn requests(
+    timeout: Duration,
+    mut exchange: impl FnMut(&[u8], Instant) -> io::Result<Vec<u8>>,
+) -> impl FnMut(u8, &[u8]) -> Result<Vec<u8>, Error> {
+    move |command, argument| {
+        deadline_after(timeout)
+            .and_then(|deadline| exchange(&encode(command, argument), deadline))
+            .map_err(|source| Error::Transport {
+                command: command_name(command),
+                source,
+            })
+    }
 }
 
 impl ReadSession {
     fn requests(&mut self, timeout: Duration) -> Box<Request<'_>> {
         match self {
             Self::Serial(session) => Box::new(session.requests(timeout)),
-            Self::Network(session) => Box::new(move |command, argument| {
-                deadline_after(timeout)
-                    .and_then(|deadline| session.request(&encode(command, argument), deadline))
-                    .map_err(|source| Error::Transport {
-                        command: command_name(command),
-                        source,
-                    })
-            }),
+            Self::Network(session) => Box::new(requests(timeout, |data, deadline| {
+                session.request(data, deadline)
+            })),
+            Self::Usb(session) => Box::new(requests(timeout, |data, deadline| {
+                session.request(data, deadline)
+            })),
         }
     }
 
