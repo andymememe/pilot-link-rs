@@ -156,7 +156,7 @@ impl SerialSession {
                     }
                     save(
                         check,
-                        &read_db(&mut request, entry.clone()).map_err(io::Error::other)?,
+                        &read_db(&mut request, entry.clone(), false).map_err(io::Error::other)?,
                     )?;
                 }
                 if database_list(&mut request, &system).map_err(io::Error::other)? != entries {
@@ -263,7 +263,7 @@ fn retrieve(
         if !seen.insert(info.name.clone()) {
             return Err(io::Error::other("duplicate database name"));
         }
-        let db = read_db(request, entry).map_err(io::Error::other)?;
+        let db = read_db(request, entry, true).map_err(io::Error::other)?;
         save(&db)?;
     }
     finish(request).map_err(io::Error::other)
@@ -572,7 +572,7 @@ fn create_and_verify(
     {
         return Err(invalid(READ_DB_LIST, "database metadata mismatch"));
     }
-    let copy = read_db(request, entry)?;
+    let copy = read_db(request, entry, false)?;
     if copy.app != db.app || copy.sort != db.sort || copy.items != db.items {
         return Err(invalid(CREATE_DB, "read-back contents differ"));
     }
@@ -586,7 +586,11 @@ fn one(command: u8, bytes: &[u8]) -> Result<&[u8], Error> {
     }
 }
 
-fn read_db(request: &mut Request<'_>, header: Header) -> Result<Database, Error> {
+fn read_db(
+    request: &mut Request<'_>,
+    header: Header,
+    abort_export: bool,
+) -> Result<Database, Error> {
     let name = &header.info.name;
     if name.is_empty() || name.len() > 31 {
         return Err(invalid(READ_DB_LIST, "invalid Palm name"));
@@ -598,6 +602,11 @@ fn read_db(request: &mut Request<'_>, header: Header) -> Result<Database, Error>
     };
     let result = contents(request, header, handle);
     let closed = request(CLOSE_DB, &[handle]).and_then(|r| expect_no_arguments(CLOSE_DB, &r));
+    // A rejected reply still leaves the handheld waiting after CloseDB.
+    // Write and verification sessions own their own EndOfSync.
+    if abort_export && closed.is_ok() && matches!(&result, Err(Error::InvalidResponse { .. })) {
+        let _ = request(END_OF_SYNC, &[0, 3]);
+    }
     let db = result?;
     closed?;
     Ok(db)
@@ -1026,6 +1035,53 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn failed_resource_export_ends_sync_only_after_confirmed_close() {
+        for closed in [true, false] {
+            let mut db = page(0, false);
+            db[13] = 1;
+            let mut calls = vec![];
+            let error = retrieve(
+                &mut |cmd, args| {
+                    calls.push(cmd);
+                    Ok(match cmd {
+                        READ_SYS_INFO => sysinfo_reply(true),
+                        OPEN_CONDUIT => vec![0xae, 0, 0, 0],
+                        READ_DB_LIST if args[3] == 0 => db.clone(),
+                        READ_DB_LIST => vec![0x96, 0, 0, 5],
+                        OPEN_DB => vec![0x97, 1, 0, 0, 0x20, 1, 7],
+                        OPEN_INFO => vec![0xab, 1, 0, 0, 0x20, 2, 0, 1],
+                        APP | SORT => vec![cmd | 0x80, 0, 0, 5],
+                        RESOURCE => {
+                            vec![0xa3, 1, 0, 0, 0x20, 11, 84, 69, 83, 84, 0, 7, 0, 0, 0, 0, 1]
+                        }
+                        CLOSE_DB => vec![0x99, 0, 0, u8::from(!closed)],
+                        END_OF_SYNC => {
+                            assert_eq!(args, [0, 3]);
+                            vec![0xaf, 0, 0, 5]
+                        }
+                        _ => panic!("unexpected command {cmd}"),
+                    })
+                },
+                None,
+                |_| panic!("incomplete database"),
+                |_, _| panic!("unexpected exclusion"),
+            )
+            .unwrap_err();
+            assert!(
+                error.to_string().contains("incomplete or oversized item"),
+                "{error}"
+            );
+            assert_eq!(
+                calls.iter().filter(|&&c| c == END_OF_SYNC).count(),
+                usize::from(closed)
+            );
+            if closed {
+                assert!(calls.ends_with(&[CLOSE_DB, END_OF_SYNC]));
+            }
+        }
     }
 
     #[test]
