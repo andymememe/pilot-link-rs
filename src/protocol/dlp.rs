@@ -6,6 +6,7 @@
 use std::{fmt, io, time::Duration};
 
 use super::{
+    net::NetSession,
     padp::Exchange,
     serial::{SerialSession, deadline_after},
 };
@@ -178,6 +179,42 @@ impl SerialSession {
 
     /// Read selected RAM databases one at a time. A successful return includes EndOfSync.
     /// The callback receives private records as well as public ones.
+    pub fn retrieve(
+        mut self,
+        timeout: Duration,
+        name: Option<&[u8]>,
+        save: impl FnMut(&Database) -> io::Result<()>,
+        skip: impl FnMut(&[u8], &str),
+    ) -> io::Result<()> {
+        retrieve(&mut self.requests(timeout), name, save, skip)
+    }
+}
+
+/// A single DLP operation on either transport. Device writes stay serial-only.
+pub enum ReadSession {
+    Serial(SerialSession),
+    Network(NetSession),
+}
+
+impl ReadSession {
+    fn requests(&mut self, timeout: Duration) -> Box<Request<'_>> {
+        match self {
+            Self::Serial(session) => Box::new(session.requests(timeout)),
+            Self::Network(session) => Box::new(move |command, argument| {
+                deadline_after(timeout)
+                    .and_then(|deadline| session.request(&encode(command, argument), deadline))
+                    .map_err(|source| Error::Transport {
+                        command: command_name(command),
+                        source,
+                    })
+            }),
+        }
+    }
+
+    pub fn list_ram_databases(mut self, timeout: Duration) -> Result<Inventory, Error> {
+        collect_inventory(self.requests(timeout))
+    }
+
     pub fn retrieve(
         mut self,
         timeout: Duration,

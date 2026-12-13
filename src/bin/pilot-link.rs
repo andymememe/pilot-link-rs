@@ -10,12 +10,13 @@ use std::{
 
 use pilot_link::palm_file::{MAX_FILE_SIZE, read_database, write_database};
 use pilot_link::protocol::{
-    dlp::{Database, Inventory},
+    dlp::{Database, Inventory, ReadSession},
+    net::{NetSession, valid_address},
     serial::SerialSession,
 };
 
 mod sync;
-const USAGE: &str = "Usage: pilot-link (list | fetch --name <database> --output <new-dir> | backup --output <new-dir> | install --input <file> [--apply] | restore --input <dir> [--apply] | sync --root <dir> --source <id> [--init] [--apply] [--allow-overwrite] [--allow-delete]) --port <serial port> [--timeout-secs <seconds>] [--max-baud <rate>]";
+const USAGE: &str = "Usage: pilot-link (list | fetch --name <database> --output <new-dir> | backup --output <new-dir> | install --input <file> [--apply] | restore --input <dir> [--apply] | sync --root <dir> --source <id> [--init] [--apply] [--allow-overwrite] [--allow-delete]) --port <serial port | net:local-IPv4> [--timeout-secs <seconds>] [--max-baud <rate>]";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
 struct Options {
@@ -26,6 +27,7 @@ struct Options {
     output: Option<PathBuf>,
     name: Option<String>,
     port: String,
+    network: Option<std::net::Ipv4Addr>,
     timeout: Duration,
     max_baud: Option<u32>,
 }
@@ -105,7 +107,7 @@ fn options(
                     .next()
                     .filter(|port| !port.is_empty() && !port.starts_with('-'));
                 if port.is_none() {
-                    return Err("--port requires a serial port");
+                    return Err("--port requires a serial port or net:<local IPv4>");
                 }
             }
             "--timeout-secs" if timeout.is_none() => {
@@ -140,6 +142,20 @@ fn options(
     if let Some(cfg) = &sync {
         cfg.validate(apply)?;
     }
+    let port = port.ok_or("--port is required")?;
+    let network = if let Some(host) = port.strip_prefix("net:") {
+        if !matches!(command, "list" | "fetch" | "backup") || max_baud.is_some() {
+            return Err("net: supports only list, fetch and backup without --max-baud");
+        }
+        Some(
+            host.parse()
+                .ok()
+                .filter(|ip| valid_address(*ip))
+                .ok_or("net: requires a local unicast IPv4 address")?,
+        )
+    } else {
+        None
+    };
     Ok(Options {
         sync,
         input,
@@ -147,7 +163,8 @@ fn options(
         batch: command == "restore",
         output,
         name,
-        port: port.ok_or("--port is required")?,
+        port,
+        network,
         timeout: timeout.unwrap_or(DEFAULT_TIMEOUT),
         max_baud,
     })
@@ -162,6 +179,7 @@ fn run(
         output,
         name,
         port,
+        network,
         timeout,
         max_baud,
     }: Options,
@@ -205,11 +223,24 @@ fn run(
         }
         return Ok(());
     }
+    let read_session = || match network {
+        None => connect().map(ReadSession::Serial),
+        Some(address) => {
+            eprintln!("Waiting for Network HotSync on {address}:14238");
+            let session = NetSession::accept(address, timeout)
+                .map_err(|e| format!("NetSync handshake on {address}: {e}"))?;
+            let peer = session
+                .peer_addr()
+                .map_err(|e| format!("NetSync peer: {e}"))?;
+            eprintln!("NetSync connected to {peer}");
+            Ok(ReadSession::Network(session))
+        }
+    };
     if let Some(dir) = directory {
         let mut saved = 0;
         let mut skipped = 0;
         let mut used = HashSet::new();
-        let result = connect().and_then(|session| {
+        let result = read_session().and_then(|session| {
             session
                 .retrieve(
                     timeout,
@@ -243,7 +274,7 @@ fn run(
         println!("HotSync complete. {saved} saved, {skipped} skipped, 0 failures.");
         return Ok(());
     }
-    let session = connect()?;
+    let session = read_session()?;
     let inventory = session
         .list_ram_databases(timeout)
         .map_err(|error| error.to_string())?;
@@ -479,6 +510,32 @@ mod tests {
         );
         assert!(filename(b"cOm1", true).is_err());
         assert!(filename(b"NUL ", true).is_err());
+    }
+
+    #[test]
+    fn network_requires_explicit_address_and_read_only_command() {
+        let parse = |s: &str| {
+            let mut args = s.split_whitespace();
+            options(args.next().unwrap(), args.map(str::to_owned))
+        };
+        for line in [
+            "list --port net:",
+            "list --port net:0.0.0.0",
+            "list --port net:255.255.255.255",
+            "list --port net:224.0.0.1",
+            "list --port net:localhost",
+            "list --port net:127.0.0.1 --max-baud 9600",
+            "install --input file --port net:127.0.0.1",
+            "restore --input dir --port net:127.0.0.1 --apply",
+            "sync --root dir --source test --port net:127.0.0.1",
+        ] {
+            assert!(parse(line).is_err(), "{line}");
+        }
+        assert_eq!(
+            parse("list --port net:127.0.0.1").unwrap().network,
+            Some(std::net::Ipv4Addr::LOCALHOST)
+        );
+        assert!(parse("list --port COM13").unwrap().network.is_none());
     }
 
     #[test]
