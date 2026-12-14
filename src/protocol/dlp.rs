@@ -222,6 +222,19 @@ impl ReadSession {
         collect_inventory(self.requests(timeout))
     }
 
+    /// Back up the USB Palm Desktop selection, including private records.
+    pub fn backup_palm_desktop(
+        mut self,
+        timeout: Duration,
+        save: impl FnMut(&Database) -> io::Result<()>,
+        skip: impl FnMut(&[u8], &str),
+    ) -> io::Result<()> {
+        if !matches!(self, Self::Usb(_)) {
+            return Err(io::Error::other("Palm Desktop backup requires USB"));
+        }
+        palm_desktop_backup(&mut self.requests(timeout), save, skip)
+    }
+
     pub fn retrieve(
         mut self,
         timeout: Duration,
@@ -231,6 +244,53 @@ impl ReadSession {
     ) -> io::Result<()> {
         retrieve(&mut self.requests(timeout), name, save, skip)
     }
+}
+
+fn palm_desktop_backup(
+    request: &mut Request<'_>,
+    mut save: impl FnMut(&Database) -> io::Result<()>,
+    mut skip: impl FnMut(&[u8], &str),
+) -> io::Result<()> {
+    let system = begin_inventory(request).map_err(io::Error::other)?;
+    let entries = listed_databases(request, &system).map_err(io::Error::other)?;
+    let mut selected = Vec::new();
+    let mut names = std::collections::HashSet::new();
+    // Resolve the whole selection before opening a database. Once a read
+    // starts, read_db owns CloseDB and any protocol abort.
+    for Listed { header, misc } in entries {
+        let name = &header.info.name;
+        if name.is_empty() || name.len() > 31 || !names.insert(name.clone()) {
+            let _ = request(END_OF_SYNC, &[0, 3]);
+            return Err(io::Error::other(
+                "invalid or ambiguous Palm Desktop inventory",
+            ));
+        }
+        if let Some(reason) = header.exclusion() {
+            skip(name, reason);
+        } else if misc & 0x80 != 0 {
+            skip(name, "database list misc bit 0x80");
+        } else if header.flags & 0x0002 != 0 {
+            skip(name, "read-only database");
+        } else if header.flags & 0x0008 == 0 {
+            skip(name, "backup flag not set");
+        } else if header.info.database_type == *b"valt" || header.flags & 0x3000 == 0x3000 {
+            let _ = request(END_OF_SYNC, &[0, 3]);
+            return Err(io::Error::other(format!(
+                "database {} requires special handling or desktop trust",
+                name.escape_ascii()
+            )));
+        } else {
+            selected.push(header);
+        }
+    }
+    for header in selected {
+        let db = read_db(request, header, true).map_err(io::Error::other)?;
+        if let Err(error) = save(&db) {
+            let _ = request(END_OF_SYNC, &[0, 3]);
+            return Err(error);
+        }
+    }
+    finish(request).map_err(io::Error::other)
 }
 
 fn retrieve(
@@ -286,16 +346,34 @@ fn finish(request: &mut Request<'_>) -> Result<(), Error> {
     expect_no_arguments(END_OF_SYNC, &request(END_OF_SYNC, &[0, 0])?)
 }
 
-fn enumerate(request: &mut Request<'_>) -> Result<(SystemInfo, Vec<Header>), Error> {
+fn begin_inventory(request: &mut Request<'_>) -> Result<SystemInfo, Error> {
     let info = request(READ_SYS_INFO, &[0, 1, 0, 4])?;
     let system = system_info(&response(READ_SYS_INFO, &info)?)?;
     expect_no_arguments(OPEN_CONDUIT, &request(OPEN_CONDUIT, &[])?)?;
 
+    Ok(system)
+}
+
+fn enumerate(request: &mut Request<'_>) -> Result<(SystemInfo, Vec<Header>), Error> {
+    let system = begin_inventory(request)?;
     let entries = database_list(request, &system)?;
     Ok((system, entries))
 }
 
 fn database_list(request: &mut Request<'_>, system: &SystemInfo) -> Result<Vec<Header>, Error> {
+    Ok(listed_databases(request, system)?
+        .into_iter()
+        .map(|e| e.header)
+        .collect())
+}
+
+// The list-only byte is not part of the exported PDB/PRC header.
+struct Listed {
+    header: Header,
+    misc: u8,
+}
+
+fn listed_databases(request: &mut Request<'_>, system: &SystemInfo) -> Result<Vec<Listed>, Error> {
     let flags = if system.dlp_version >= Some((1, 2)) {
         RAM_DATABASES | BATCH
     } else {
@@ -814,7 +892,7 @@ fn system_info(arguments: &[&[u8]]) -> Result<SystemInfo, Error> {
 fn database_page(
     arguments: &[&[u8]],
     mut start: u16,
-    databases: &mut Vec<Header>,
+    databases: &mut Vec<Listed>,
 ) -> Result<(Option<u16>, bool), Error> {
     let [argument] = arguments else {
         return Err(invalid(READ_DB_LIST, "expected one database list argument"));
@@ -842,15 +920,18 @@ fn database_page(
             .iter()
             .position(|&byte| byte == 0)
             .ok_or_else(|| invalid(READ_DB_LIST, "unterminated database name"))?;
-        databases.push(Header {
-            flags: u16_at(entry, 2),
-            version: u16_at(entry, 12),
-            modification: u32::from_be_bytes(entry[14..18].try_into().unwrap()),
-            dates: std::array::from_fn(|i| entry[18 + i * 8..26 + i * 8].try_into().unwrap()),
-            info: DatabaseInfo {
-                name: name[..end].to_vec(),
-                database_type: entry[4..8].try_into().unwrap(),
-                creator: entry[8..12].try_into().unwrap(),
+        databases.push(Listed {
+            misc: entry[1],
+            header: Header {
+                flags: u16_at(entry, 2),
+                version: u16_at(entry, 12),
+                modification: u32::from_be_bytes(entry[14..18].try_into().unwrap()),
+                dates: std::array::from_fn(|i| entry[18 + i * 8..26 + i * 8].try_into().unwrap()),
+                info: DatabaseInfo {
+                    name: name[..end].to_vec(),
+                    database_type: entry[4..8].try_into().unwrap(),
+                    creator: entry[8..12].try_into().unwrap(),
+                },
             },
         });
         entries = rest;
@@ -1038,37 +1119,154 @@ mod tests {
     }
 
     #[test]
-    fn failed_resource_export_ends_sync_only_after_confirmed_close() {
-        for closed in [true, false] {
-            let mut db = page(0, false);
-            db[13] = 1;
-            let mut calls = vec![];
-            let error = retrieve(
+    fn palm_desktop_applies_list_metadata_before_opening() {
+        for (name, flags, misc, kind, expected) in [
+            (
+                "WiFiCoreLib",
+                0x43u16,
+                0x40,
+                b"libr",
+                Some("read-only database"),
+            ),
+            ("WiFiCoreLib", 9, 0x40, b"libr", None),
+            ("DB", 8, 0x40, b"DATA", None),
+            ("DB", 8, 0xc0, b"DATA", Some("database list misc bit 0x80")),
+            ("DB", 0, 0x40, b"DATA", Some("backup flag not set")),
+            (
+                "Unsaved Preferences",
+                8,
+                0,
+                b"DATA",
+                Some("unsaved preferences"),
+            ),
+            ("DB", 0x208, 0, b"pqa ", Some("unsupported PQA")),
+        ] {
+            let mut packet = page(0, false);
+            packet.truncate(54);
+            packet.extend(name.as_bytes());
+            packet.push(0);
+            packet[5] = (packet.len() - 6) as u8;
+            packet[10] = (packet.len() - 10) as u8;
+            packet[11] = misc;
+            packet[12..14].copy_from_slice(&flags.to_be_bytes());
+            packet[14..18].copy_from_slice(kind);
+            let mut saved = 0;
+            let mut skipped = None;
+            let mut commands = vec![];
+            palm_desktop_backup(
                 &mut |cmd, args| {
-                    calls.push(cmd);
+                    commands.push(cmd);
                     Ok(match cmd {
                         READ_SYS_INFO => sysinfo_reply(true),
                         OPEN_CONDUIT => vec![0xae, 0, 0, 0],
-                        READ_DB_LIST if args[3] == 0 => db.clone(),
+                        READ_DB_LIST if args[3] == 0 => packet.clone(),
                         READ_DB_LIST => vec![0x96, 0, 0, 5],
-                        OPEN_DB => vec![0x97, 1, 0, 0, 0x20, 1, 7],
-                        OPEN_INFO => vec![0xab, 1, 0, 0, 0x20, 2, 0, 1],
-                        APP | SORT => vec![cmd | 0x80, 0, 0, 5],
-                        RESOURCE => {
-                            vec![0xa3, 1, 0, 0, 0x20, 11, 84, 69, 83, 84, 0, 7, 0, 0, 0, 0, 1]
+                        OPEN_DB => {
+                            assert_eq!(args, [&[0, 0x90][..], name.as_bytes(), &[0]].concat());
+                            vec![0x97, 1, 0, 0, 0x20, 1, 7]
                         }
-                        CLOSE_DB => vec![0x99, 0, 0, u8::from(!closed)],
+                        OPEN_INFO => vec![0xab, 1, 0, 0, 0x20, 2, 0, 0],
+                        APP | SORT => vec![cmd | 0x80, 0, 0, 5],
+                        CLOSE_DB | END_OF_SYNC => vec![cmd | 0x80, 0, 0, 0],
+                        _ => panic!("unexpected command {cmd}"),
+                    })
+                },
+                |db| {
+                    assert_eq!(db.header.info.name, name.as_bytes());
+                    saved += 1;
+                    Ok(())
+                },
+                |n, reason| {
+                    assert_eq!(n, name.as_bytes());
+                    skipped = Some(reason.to_owned());
+                },
+            )
+            .unwrap();
+            assert_eq!(skipped.as_deref(), expected);
+            assert_eq!(saved, usize::from(expected.is_none()));
+            assert_eq!(commands.contains(&OPEN_DB), expected.is_none());
+            assert_eq!(commands.last(), Some(&END_OF_SYNC));
+        }
+    }
+
+    #[test]
+    fn palm_desktop_checks_all_pages_before_saving_and_finishes_empty_lists() {
+        for special in [None, Some((b"valt", 8u16)), Some((b"DATA", 0x3008))] {
+            let mut ends = 0;
+            let result = palm_desktop_backup(
+                &mut |cmd, args| {
+                    Ok(match cmd {
+                        READ_SYS_INFO => sysinfo_reply(true),
+                        OPEN_CONDUIT => vec![0xae, 0, 0, 0],
+                        READ_DB_LIST if special.is_some() && args[3] < 2 => {
+                            let mut db = page(args[3].into(), args[3] == 0);
+                            db[13] = 8;
+                            if args[3] == 1 {
+                                let (kind, flags) = special.unwrap();
+                                db[12..14].copy_from_slice(&flags.to_be_bytes());
+                                db[14..18].copy_from_slice(kind);
+                                db[54] = b'X';
+                            }
+                            db
+                        }
+                        READ_DB_LIST => vec![0x96, 0, 0, 5],
                         END_OF_SYNC => {
-                            assert_eq!(args, [0, 3]);
-                            vec![0xaf, 0, 0, 5]
+                            ends += 1;
+                            assert_eq!(args, [0, if special.is_some() { 3 } else { 0 }]);
+                            vec![0xaf, 0, 0, 0]
                         }
                         _ => panic!("unexpected command {cmd}"),
                     })
                 },
-                None,
-                |_| panic!("incomplete database"),
-                |_, _| panic!("unexpected exclusion"),
-            )
+                |_| panic!("not preflighted"),
+                |_, _| panic!("unexpected skip"),
+            );
+            assert_eq!(ends, 1);
+            if special.is_some() {
+                assert!(result.unwrap_err().to_string().contains("special handling"));
+            } else {
+                result.unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn failed_resource_export_ends_sync_only_after_confirmed_close() {
+        for (closed, profile) in [(true, false), (false, false), (true, true), (false, true)] {
+            let mut db = page(0, false);
+            db[13] = if profile { 9 } else { 1 };
+            let mut calls = vec![];
+            let mut request = |cmd, args: &[u8]| {
+                calls.push(cmd);
+                Ok(match cmd {
+                    READ_SYS_INFO => sysinfo_reply(true),
+                    OPEN_CONDUIT => vec![0xae, 0, 0, 0],
+                    READ_DB_LIST if args[3] == 0 => db.clone(),
+                    READ_DB_LIST => vec![0x96, 0, 0, 5],
+                    OPEN_DB => vec![0x97, 1, 0, 0, 0x20, 1, 7],
+                    OPEN_INFO => vec![0xab, 1, 0, 0, 0x20, 2, 0, 1],
+                    APP | SORT => vec![cmd | 0x80, 0, 0, 5],
+                    RESOURCE => {
+                        let total = if profile { 2 } else { 0 };
+                        vec![
+                            0xa3, 1, 0, 0, 0x20, 11, 84, 69, 83, 84, 0, 7, 0, 0, 0, total, 1,
+                        ]
+                    }
+                    CLOSE_DB => vec![0x99, 0, 0, u8::from(!closed)],
+                    END_OF_SYNC => {
+                        assert_eq!(args, [0, 3]);
+                        vec![0xaf, 0, 0, 5]
+                    }
+                    _ => panic!("unexpected command {cmd}"),
+                })
+            };
+            let save = |_: &Database| -> io::Result<()> { panic!("incomplete database") };
+            let skip = |_: &[u8], _: &str| panic!("unexpected exclusion");
+            let error = if profile {
+                palm_desktop_backup(&mut request, save, skip)
+            } else {
+                retrieve(&mut request, None, save, skip)
+            }
             .unwrap_err();
             assert!(
                 error.to_string().contains("incomplete or oversized item"),

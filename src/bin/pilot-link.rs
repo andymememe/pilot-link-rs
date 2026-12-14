@@ -17,13 +17,14 @@ use pilot_link::protocol::{
 };
 
 mod sync;
-const USAGE: &str = "Usage: pilot-link (list | fetch --name <database> --output <new-dir> | backup --output <new-dir> | install --input <file> [--apply] | restore --input <dir> [--apply] | sync --root <dir> --source <id> [--init] [--apply] [--allow-overwrite] [--allow-delete]) --port <serial port | usb: | net:local-IPv4> [--timeout-secs <seconds>] [--max-baud <rate>]";
+const USAGE: &str = "Usage: pilot-link (list | fetch --name <database> --output <new-dir> | backup --output <new-dir> [--profile palm-desktop] | install --input <file> [--apply] | restore --input <dir> [--apply] | sync --root <dir> --source <id> [--init] [--apply] [--allow-overwrite] [--allow-delete]) --port <serial port | usb: | net:local-IPv4> [--timeout-secs <seconds>] [--max-baud <rate>]";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
 struct Options {
     sync: Option<sync::Config>,
     input: Option<PathBuf>,
     batch: bool,
+    palm_desktop: bool,
     apply: bool,
     output: Option<PathBuf>,
     name: Option<String>,
@@ -68,6 +69,7 @@ fn options(
     let importing = matches!(command, "install" | "restore");
     let mut sync = (command == "sync").then(sync::Config::default);
     let mut apply = false;
+    let mut palm_desktop = false;
     let mut input = None;
     let mut output = None;
     let mut name = None;
@@ -76,6 +78,12 @@ fn options(
     let mut max_baud = None;
     while let Some(option) = arguments.next() {
         match option.as_str() {
+            "--profile" if command == "backup" && !palm_desktop => {
+                if arguments.next().as_deref() != Some("palm-desktop") {
+                    return Err("--profile requires palm-desktop");
+                }
+                palm_desktop = true;
+            }
             "--apply" if (importing || sync.is_some()) && !apply => apply = true,
             "--input" if importing && input.is_none() => {
                 input = Some(PathBuf::from(
@@ -144,6 +152,9 @@ fn options(
         cfg.validate(apply)?;
     }
     let port = port.ok_or("--port is required")?;
+    if palm_desktop && port != "usb:" {
+        return Err("--profile palm-desktop requires --port usb:");
+    }
     if port.starts_with("usb:") && port != "usb:" {
         return Err("use --port usb: without a device suffix");
     }
@@ -167,6 +178,7 @@ fn options(
         input,
         apply,
         batch: command == "restore",
+        palm_desktop,
         output,
         name,
         port,
@@ -182,6 +194,7 @@ fn run(
         input,
         apply,
         batch,
+        palm_desktop,
         output,
         name,
         port,
@@ -253,29 +266,29 @@ fn run(
         let mut skipped = 0;
         let mut used = HashSet::new();
         let result = read_session().and_then(|session| {
-            session
-                .retrieve(
-                    timeout,
-                    name.as_deref().map(str::as_bytes),
-                    |db| {
-                        let file = filename(&db.header.info.name, db.header.flags & 1 != 0)?;
-                        if !used.insert(file.to_ascii_lowercase()) {
-                            return Err(io::Error::other("filename collision"));
-                        }
-                        verify_directory(&dir)?;
-                        let mut out = File::create_new(dir.join(&file))?;
-                        write_database(&mut out, db)?;
-                        out.sync_all()?;
-                        saved += 1;
-                        println!("Saved {file}");
-                        Ok(())
-                    },
-                    |name, reason| {
-                        skipped += 1;
-                        println!("Skipped {}: {reason}", display_bytes(name));
-                    },
-                )
-                .map_err(|e| e.to_string())
+            let save = |db: &Database| {
+                let file = filename(&db.header.info.name, db.header.flags & 1 != 0)?;
+                if !used.insert(file.to_ascii_lowercase()) {
+                    return Err(io::Error::other("filename collision"));
+                }
+                verify_directory(&dir)?;
+                let mut out = File::create_new(dir.join(&file))?;
+                write_database(&mut out, db)?;
+                out.sync_all()?;
+                saved += 1;
+                println!("Saved {file}");
+                Ok(())
+            };
+            let skip = |name: &[u8], reason: &str| {
+                skipped += 1;
+                println!("Skipped {}: {reason}", display_bytes(name));
+            };
+            if palm_desktop {
+                session.backup_palm_desktop(timeout, save, skip)
+            } else {
+                session.retrieve(timeout, name.as_deref().map(str::as_bytes), save, skip)
+            }
+            .map_err(|e| e.to_string())
         });
         complete(&dir, result).map_err(|e| {
             format!(
@@ -537,7 +550,24 @@ mod tests {
         ] {
             assert_eq!(parse(line).unwrap().port, "usb:");
         }
+        assert!(
+            !parse("backup --port usb: --output dest")
+                .unwrap()
+                .palm_desktop
+        );
+        assert!(
+            parse("backup --profile palm-desktop --port usb: --output dest")
+                .unwrap()
+                .palm_desktop
+        );
         for line in [
+            "backup --profile palm-desktop --port COM7 --output dest",
+            "backup --profile palm-desktop --port net:127.0.0.1 --output dest",
+            "list --port usb: --profile palm-desktop",
+            "fetch --name DB --output dest --port usb: --profile palm-desktop",
+            "backup --output dest --port usb: --profile",
+            "backup --output dest --port usb: --profile other",
+            "backup --output dest --port usb: --profile palm-desktop --profile palm-desktop",
             "list --port usb:any",
             "list --port usb: --max-baud 9600",
             "install --input file --port usb:",

@@ -26,9 +26,16 @@ The TX can appear as a charging device before HotSync. Leave it on the same USB 
 cargo run --bin pilot-link -- list --port usb: --timeout-secs 60
 cargo run --bin pilot-link -- fetch --port usb: --name MemoDB --output ./usb-memo-01
 cargo run --bin pilot-link -- backup --port usb: --output ./usb-backup-01
+cargo run --bin pilot-link -- backup --port usb: --profile palm-desktop --output ./usb-compatible-01
 ```
 
 Use an exact name from the list and a fresh, private directory for each export. Read-only access includes private records and the files are unencrypted. Only back up data you are authorized to read. USB rejects baud settings, device suffixes, install, restore and sync. It never falls back to a serial port or network listener.
+
+### Palm Desktop backup selection
+
+Use `--profile palm-desktop` only with USB `backup`. It approximates the ordinary Palm Desktop backup selection. It keeps the existing safety exclusions and skips entries with the database list misc bit `0x80`, read-only databases (flag `0x0002`), and databases without the backup flag (`0x0008`). The CLI reports each exclusion and the saved and skipped counts. An otherwise eligible `valt` database or an entry with both `0x1000` and `0x2000` set stops the export before any database is opened because the required special handling or desktop trust is unavailable.
+
+The profile reads every selected database on each run. It does not run other conduits, compare old backups or update handheld backup dates. An unreadable or truncated selected database still fails the backup and leaves `.incomplete`. For example, the TX's observed `WiFiCoreLib` flags exclude it from this profile. Its large resource remains unsupported. Omit the option for the existing broader RAM backup. The profile leaves `list` and `fetch` unchanged.
 
 - **Windows** — The [nusb backend](https://docs.rs/nusb/0.2.9/nusb/) uses WinUSB. Check Device Manager during HotSync for the driver bound to the handheld interface. A legacy Palm Desktop driver may own it. The CLI does not replace drivers. If a driver change is needed, stop and record the original driver, interface and rollback procedure first.
 - **Linux** — Check that the device appears in `lsusb` while syncing and the current user has access to its USB device node. A program or kernel driver such as `visor` may own the interface. The CLI does not detach kernel drivers, change permissions or reset devices.
