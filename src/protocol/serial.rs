@@ -35,11 +35,13 @@ impl SerialSession {
         }
         let deadline = deadline_after(timeout)?;
         let mut link = Link {
-            port: serialport::new(port, INITIAL_BAUD).open()?,
+            port: Port::Serial(serialport::new(port, INITIAL_BAUD).open()?),
             reader: FrameReader::default(),
         };
         let baud_rate = cmp::accept(&mut link, max_baud, deadline)?;
-        link.port.set_baud_rate(baud_rate)?;
+        if let Port::Serial(port) = &mut link.port {
+            port.set_baud_rate(baud_rate)?;
+        }
         // Give the handheld time to switch its UART before the session is used.
         std::thread::sleep(Duration::from_millis(50));
         Ok(Self { link, baud_rate })
@@ -55,18 +57,30 @@ impl SerialSession {
     }
 }
 
+enum Port {
+    Serial(Box<dyn SerialPort>),
+    Usb(super::usb::Pipe),
+}
+
 pub(super) struct Link {
-    port: Box<dyn SerialPort>,
+    port: Port,
     reader: FrameReader,
 }
 
 impl Link {
+    pub(super) fn usb(pipe: super::usb::Pipe) -> Self {
+        Self {
+            port: Port::Usb(pipe),
+            reader: FrameReader::default(),
+        }
+    }
+
     pub(super) fn receive(&mut self, deadline: Instant) -> io::Result<Frame> {
         let mut rejected = None;
         loop {
             let result = remaining(deadline).and_then(|_| {
-                self.reader.read(SerialRead {
-                    port: self.port.as_mut(),
+                self.reader.read(TimedRead {
+                    port: &mut self.port,
                     deadline,
                 })
             });
@@ -84,10 +98,14 @@ impl Link {
 
     pub(super) fn send(&mut self, frame: &Frame, deadline: Instant) -> io::Result<()> {
         let bytes = frame.encode()?;
+        let port = match &mut self.port {
+            Port::Usb(pipe) => return pipe.send(&bytes, deadline),
+            Port::Serial(port) => port,
+        };
         let mut pending = bytes.as_slice();
         while !pending.is_empty() {
-            self.port.set_timeout(remaining(deadline)?)?;
-            match self.port.write(pending) {
+            port.set_timeout(remaining(deadline)?)?;
+            match port.write(pending) {
                 Ok(0) => {
                     return Err(io::Error::new(
                         io::ErrorKind::WriteZero,
@@ -99,19 +117,24 @@ impl Link {
                 Err(error) => return Err(error),
             }
         }
-        self.port.flush()
+        port.flush()
     }
 }
 
-struct SerialRead<'a> {
-    port: &'a mut dyn SerialPort,
+struct TimedRead<'a> {
+    port: &'a mut Port,
     deadline: Instant,
 }
 
-impl Read for SerialRead<'_> {
+impl Read for TimedRead<'_> {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
-        self.port.set_timeout(remaining(self.deadline)?)?;
-        self.port.read(bytes)
+        match &mut self.port {
+            Port::Usb(pipe) => pipe.read(bytes, self.deadline),
+            Port::Serial(port) => {
+                port.set_timeout(remaining(self.deadline)?)?;
+                port.read(bytes)
+            }
+        }
     }
 }
 

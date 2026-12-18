@@ -1,4 +1,4 @@
-//! One inbound Network HotSync connection. No discovery or background listener.
+//! NET framing for TCP and native USB HotSync.
 use std::{
     io::{self, Read, Write},
     net::{Ipv4Addr, TcpListener, TcpStream},
@@ -12,15 +12,24 @@ const PORT: u16 = 14238;
 // Classic DLP item plus its response header, argument headers and metadata.
 const MAX_REPLY: usize = 65535 + 1024;
 
+enum Stream {
+    Tcp(TcpStream),
+    Usb(super::usb::Pipe),
+    Closed,
+}
+
 pub struct NetSession {
-    stream: TcpStream,
+    stream: Stream,
     transaction: u8,
 }
 
 impl NetSession {
     /// Remote TCP endpoint for diagnostics. This does not authenticate the Palm.
     pub fn peer_addr(&self) -> io::Result<std::net::SocketAddr> {
-        self.stream.peer_addr()
+        match &self.stream {
+            Stream::Tcp(stream) => stream.peer_addr(),
+            _ => Err(io::ErrorKind::NotConnected.into()),
+        }
     }
 
     /// Listen once on an explicit local interface. NetSync provides no authentication.
@@ -50,18 +59,35 @@ impl NetSession {
         drop(listener);
         stream.set_nonblocking(false)?;
         stream.set_nodelay(true)?;
+        let std::net::SocketAddr::V4(local) = stream.local_addr()? else {
+            return Err(invalid("expected IPv4"));
+        };
         let mut session = Self {
-            stream,
+            stream: Stream::Tcp(stream),
             transaction: 0xff,
         };
         session
-            .handshake(deadline)
+            .handshake(*local.ip(), deadline)
             .map_err(|e| io::Error::new(e.kind(), format!("peer {peer}: {e}")))?;
         session.transaction = 0;
         Ok(session)
     }
 
-    fn handshake(&mut self, deadline: Instant) -> io::Result<()> {
+    pub(super) fn usb(
+        pipe: super::usb::Pipe,
+        transaction: u8,
+        deadline: Instant,
+    ) -> io::Result<Self> {
+        let mut session = Self {
+            stream: Stream::Usb(pipe),
+            transaction,
+        };
+        session.handshake(Ipv4Addr::UNSPECIFIED, deadline)?;
+        session.transaction = 0;
+        Ok(session)
+    }
+
+    fn handshake(&mut self, local: Ipv4Addr, deadline: Instant) -> io::Result<()> {
         self.expect(22, &[0x90, 1], deadline)?;
         // NET v1 greeting and confirmation. Lengths exclude the 14-byte prefix.
         let mut hello = [0; 50];
@@ -70,10 +96,7 @@ impl NetSession {
         hello[13] = 36;
         hello[14..18].fill(0xff);
         hello[18..22].copy_from_slice(&[60, 0, 60, 0]);
-        let std::net::SocketAddr::V4(local) = self.stream.local_addr()? else {
-            return Err(invalid("expected IPv4"));
-        };
-        hello[30..34].copy_from_slice(&local.ip().octets());
+        hello[30..34].copy_from_slice(&local.octets());
         hello[34..36].copy_from_slice(&[4, 39]);
         self.send(&hello, deadline)?;
         self.expect(50, &[0x92, 1], deadline)?;
@@ -102,7 +125,7 @@ impl NetSession {
         // DLP may attempt CloseDB during cleanup. Never send another request
         // after a partial frame or transaction mismatch.
         if result.is_err() {
-            let _ = self.stream.shutdown(std::net::Shutdown::Both);
+            self.stream = Stream::Closed;
             return result;
         }
         self.transaction = if self.transaction == 254 {
@@ -116,10 +139,15 @@ impl NetSession {
     fn send(&mut self, data: &[u8], deadline: Instant) -> io::Result<()> {
         let mut header = [1, self.transaction, 0, 0, 0, 0];
         header[2..].copy_from_slice(&(data.len() as u32).to_be_bytes());
+        let stream = match &mut self.stream {
+            Stream::Usb(pipe) => return pipe.send(&[&header[..], data].concat(), deadline),
+            Stream::Tcp(stream) => stream,
+            Stream::Closed => return Err(io::ErrorKind::NotConnected.into()),
+        };
         for mut bytes in [&header[..], data] {
             while !bytes.is_empty() {
-                self.stream.set_write_timeout(Some(remaining(deadline)?))?;
-                let n = self.stream.write(bytes)?;
+                stream.set_write_timeout(Some(remaining(deadline)?))?;
+                let n = stream.write(bytes)?;
                 if n == 0 {
                     return Err(io::ErrorKind::WriteZero.into());
                 }
@@ -151,8 +179,14 @@ impl NetSession {
 
     fn read(&mut self, mut bytes: &mut [u8], deadline: Instant) -> io::Result<()> {
         while !bytes.is_empty() {
-            self.stream.set_read_timeout(Some(remaining(deadline)?))?;
-            let n = self.stream.read(bytes)?;
+            let n = match &mut self.stream {
+                Stream::Usb(pipe) => pipe.read(bytes, deadline)?,
+                Stream::Tcp(stream) => {
+                    stream.set_read_timeout(Some(remaining(deadline)?))?;
+                    stream.read(bytes)?
+                }
+                Stream::Closed => return Err(io::ErrorKind::NotConnected.into()),
+            };
             if n == 0 {
                 return Err(io::ErrorKind::UnexpectedEof.into());
             }
@@ -232,7 +266,7 @@ mod tests {
     fn mismatched_reply_closes_the_stream_before_cleanup() {
         let (listener, mut peer) = pair();
         let mut session = NetSession {
-            stream: listener.accept().unwrap().0,
+            stream: Stream::Tcp(listener.accept().unwrap().0),
             transaction: 3,
         };
         // A mismatched header alone must abort, without waiting for payload.
