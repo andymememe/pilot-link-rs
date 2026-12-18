@@ -62,7 +62,13 @@ pub(super) struct Stream(platform::Carrier);
 impl Stream {
     pub(super) fn read(&mut self, bytes: &mut [u8], deadline: Instant) -> io::Result<usize> {
         self.0.set_read_timeout(Some(remaining(deadline)?))?;
-        self.0.read(bytes).map_err(translate_timeout)
+        match self.0.read(bytes).map_err(translate_timeout)? {
+            0 if !bytes.is_empty() => Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "Bluetooth peer disconnected",
+            )),
+            read => Ok(read),
+        }
     }
 
     pub(super) fn send(&mut self, mut bytes: &[u8], deadline: Instant) -> io::Result<()> {
@@ -196,7 +202,7 @@ mod platform {
         }
         let winsock = Winsock::start()?;
         let mut local = SOCKADDR_BTH {
-            addressFamily: AF_BTH as u16,
+            addressFamily: AF_BTH,
             port: HOTSYNC_CHANNEL.into(),
             ..Default::default()
         };
