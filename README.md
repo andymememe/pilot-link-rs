@@ -45,6 +45,19 @@ For the TX on WSL2, keep the distribution running. Identify the device with `usb
 
 The candidate IDs are `0830:0003`, `0830:0061` and `054c:0144`. These IDs can be shared by several models. The CLI checks the active USB descriptors and the handheld's HotSync port table. Unknown IDs are ignored. For ambiguous devices, disconnect other handhelds and retry. On interface or endpoint errors, verify the driver, USB mode and model before retrying. The timeout covers discovery and negotiation together, then each DLP command separately. If unplugged, reconnect and start again with a new output directory. Treat directories containing `.incomplete` as partial and private.
 
+## Read RAM databases over Bluetooth
+
+Pair the Palm and computer in their Bluetooth settings. On Windows, use an enabled classic Bluetooth adapter and the Windows Bluetooth stack. In Device Manager, open the paired Palm's properties, select **Details → Device instance path**, and format the twelve hex digits after `DEV_` as six colon-separated pairs. On Linux, use an active BlueZ service with a powered classic Bluetooth adapter. `bluetoothctl devices Paired` lists paired addresses. Run the CLI as a user allowed to register a BlueZ profile on the system bus. Linux Bluetooth hardware interoperability is unverified.
+
+Run one command with the Palm's address. Once it is waiting, open HotSync on the handheld, choose **Local**, select your Bluetooth connection to this computer, and tap HotSync. Start a new command for each sync.
+
+```sh
+cargo run --bin pilot-link -- list --port bluetooth:00:11:22:33:44:55 --timeout-secs 60
+cargo run --bin pilot-link -- fetch --port bt:00:11:22:33:44:55 --name MemoDB --output ./bt-memo-01
+```
+
+The CLI publishes the Palm HotSync service over RFCOMM channel 22 for one connection from the specified paired device. If another HotSync manager owns the channel, close that program and retry. After a cancellation or timeout, let the Palm return to its HotSync screen and start a fresh command. For `fetch`, choose a new, private output directory for each attempt. An interrupted export leaves `.incomplete` and may contain unencrypted private records. Bluetooth accepts `list` and `fetch` and rejects baud settings.
+
 ## Read RAM databases over Network HotSync
 
 For `list`, `fetch` and `backup`, pass `net:` followed by the **local IPv4 address of the computer running the CLI**. Start the command first. The CLI accepts one connection on TCP 14238, prints the peer address on stderr, and exits after that operation. Start another command and tap HotSync again to reconnect.

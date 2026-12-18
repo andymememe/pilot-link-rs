@@ -246,6 +246,34 @@ impl ReadSession {
     }
 }
 
+impl super::bluetooth::BluetoothSession {
+    fn requests(
+        &mut self,
+        timeout: Duration,
+    ) -> impl FnMut(u8, &[u8]) -> Result<Vec<u8>, Error> + '_ {
+        let mut exchange = Exchange::default();
+        requests(timeout, move |data, deadline| {
+            exchange.request(&mut self.link, data, deadline)
+        })
+    }
+
+    /// List card 0 RAM databases, then end the Bluetooth HotSync session.
+    pub fn list_ram_databases(mut self, timeout: Duration) -> Result<Inventory, Error> {
+        collect_inventory(self.requests(timeout))
+    }
+
+    /// Read one named database and end the Bluetooth HotSync session.
+    pub fn fetch(
+        mut self,
+        timeout: Duration,
+        name: &[u8],
+        save: impl FnMut(&Database) -> io::Result<()>,
+        skip: impl FnMut(&[u8], &str),
+    ) -> io::Result<()> {
+        retrieve(&mut self.requests(timeout), Some(name), save, skip)
+    }
+}
+
 fn palm_desktop_backup(
     request: &mut Request<'_>,
     mut save: impl FnMut(&Database) -> io::Result<()>,

@@ -10,6 +10,7 @@ use std::{
 
 use pilot_link::palm_file::{MAX_FILE_SIZE, read_database, write_database};
 use pilot_link::protocol::{
+    bluetooth::{Address as BluetoothAddress, BluetoothSession},
     dlp::{Database, Inventory, ReadSession},
     net::{NetSession, valid_address},
     serial::SerialSession,
@@ -17,7 +18,7 @@ use pilot_link::protocol::{
 };
 
 mod sync;
-const USAGE: &str = "Usage: pilot-link (list | fetch --name <database> --output <new-dir> | backup --output <new-dir> [--profile palm-desktop] | install --input <file> [--apply] | restore --input <dir> [--apply] | sync --root <dir> --source <id> [--init] [--apply] [--allow-overwrite] [--allow-delete]) --port <serial port | usb: | net:local-IPv4> [--timeout-secs <seconds>] [--max-baud <rate>]";
+const USAGE: &str = "Usage: pilot-link (list | fetch --name <database> --output <new-dir> | backup --output <new-dir> [--profile palm-desktop] | install --input <file> [--apply] | restore --input <dir> [--apply] | sync --root <dir> --source <id> [--init] [--apply] [--allow-overwrite] [--allow-delete]) --port <serial port | usb: | net:local-IPv4 | bluetooth:device-address> [--timeout-secs <seconds>] [--max-baud <rate>]";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
 struct Options {
@@ -30,6 +31,7 @@ struct Options {
     name: Option<String>,
     port: String,
     network: Option<std::net::Ipv4Addr>,
+    bluetooth: Option<BluetoothAddress>,
     timeout: Duration,
     max_baud: Option<u32>,
 }
@@ -116,7 +118,9 @@ fn options(
                     .next()
                     .filter(|port| !port.is_empty() && !port.starts_with('-'));
                 if port.is_none() {
-                    return Err("--port requires a serial port, usb: or net:<local IPv4>");
+                    return Err(
+                        "--port requires a serial port, usb:, net:<local IPv4> or bluetooth:<device address>",
+                    );
                 }
             }
             "--timeout-secs" if timeout.is_none() => {
@@ -173,6 +177,18 @@ fn options(
     } else {
         None
     };
+    let bluetooth = port
+        .strip_prefix("bluetooth:")
+        .or_else(|| port.strip_prefix("bt:"));
+    let bluetooth = match bluetooth {
+        Some(address) => {
+            if !matches!(command, "list" | "fetch") || max_baud.is_some() {
+                return Err("bluetooth: supports only list and fetch without --max-baud");
+            }
+            Some(address.parse()?)
+        }
+        None => None,
+    };
     Ok(Options {
         sync,
         input,
@@ -183,6 +199,7 @@ fn options(
         name,
         port,
         network,
+        bluetooth,
         timeout: timeout.unwrap_or(DEFAULT_TIMEOUT),
         max_baud,
     })
@@ -199,6 +216,7 @@ fn run(
         name,
         port,
         network,
+        bluetooth,
         timeout,
         max_baud,
     }: Options,
@@ -261,11 +279,16 @@ fn run(
             Ok(ReadSession::Network(session))
         }
     };
+    let connect_bluetooth = |address| {
+        eprintln!("Waiting for HotSync from the paired Bluetooth device");
+        BluetoothSession::accept(address, timeout)
+            .map_err(|error| format!("Bluetooth HotSync: {error}"))
+    };
     if let Some(dir) = directory {
         let mut saved = 0;
         let mut skipped = 0;
         let mut used = HashSet::new();
-        let result = read_session().and_then(|session| {
+        let result = (|| {
             let save = |db: &Database| {
                 let file = filename(&db.header.info.name, db.header.flags & 1 != 0)?;
                 if !used.insert(file.to_ascii_lowercase()) {
@@ -283,13 +306,20 @@ fn run(
                 skipped += 1;
                 println!("Skipped {}: {reason}", display_bytes(name));
             };
-            if palm_desktop {
+            if let Some(address) = bluetooth {
+                let name = name
+                    .as_deref()
+                    .ok_or("Bluetooth fetch requires an exact database name")?;
+                connect_bluetooth(address)?.fetch(timeout, name.as_bytes(), save, skip)
+            } else if palm_desktop {
+                let session = read_session()?;
                 session.backup_palm_desktop(timeout, save, skip)
             } else {
+                let session = read_session()?;
                 session.retrieve(timeout, name.as_deref().map(str::as_bytes), save, skip)
             }
             .map_err(|e| e.to_string())
-        });
+        })();
         complete(&dir, result).map_err(|e| {
             format!(
                 "Incomplete backup in {}: {e} ({saved} saved, {skipped} skipped, 1 failure)",
@@ -299,10 +329,11 @@ fn run(
         println!("HotSync complete. {saved} saved, {skipped} skipped, 0 failures.");
         return Ok(());
     }
-    let session = read_session()?;
-    let inventory = session
-        .list_ram_databases(timeout)
-        .map_err(|error| error.to_string())?;
+    let inventory = match bluetooth {
+        Some(address) => connect_bluetooth(address)?.list_ram_databases(timeout),
+        None => read_session()?.list_ram_databases(timeout),
+    }
+    .map_err(|error| error.to_string())?;
     write_inventory(io::stdout().lock(), &inventory)
         .map_err(|error| format!("Writing inventory: {error}"))
 }
@@ -535,6 +566,44 @@ mod tests {
         );
         assert!(filename(b"cOm1", true).is_err());
         assert!(filename(b"NUL ", true).is_err());
+    }
+
+    #[test]
+    fn bluetooth_port_is_limited_to_list_and_fetch() {
+        let bluetooth = "bluetooth:00:11:22:33:44:55";
+        let bt = "bt:00:11:22:33:44:55";
+        let parse =
+            |command, args: &str| options(command, args.split_whitespace().map(str::to_owned));
+        for port in [bluetooth, bt] {
+            assert!(
+                parse("list", &format!("--port {port}"))
+                    .unwrap()
+                    .bluetooth
+                    .is_some()
+            );
+            assert!(
+                parse(
+                    "fetch",
+                    &format!("--name TestDB --output dest --port {port}")
+                )
+                .is_ok()
+            );
+            assert!(parse("backup", &format!("--output dest --port {port}")).is_err());
+            assert!(parse("install", &format!("--input data --port {port}")).is_err());
+            assert!(parse("restore", &format!("--input dir --port {port}")).is_err());
+            assert!(parse("sync", &format!("--root dest --source src --port {port}")).is_err());
+            assert!(parse("list", &format!("--port {port} --max-baud 9600")).is_err());
+        }
+        for address in [
+            "",
+            "00:11:22:33:44",
+            "00:11:22:33:44:GG",
+            "+1:11:22:33:44:55",
+            "00:00:00:00:00:00",
+            "FF:FF:FF:FF:FF:FF",
+        ] {
+            assert!(parse("list", &format!("--port bluetooth:{address}")).is_err());
+        }
     }
 
     #[test]
