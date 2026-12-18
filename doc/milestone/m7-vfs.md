@@ -44,11 +44,11 @@ pilot-link fetch --port COM13 -D /M7CARD/PALM --name sample.bin --output ./m7-co
 
 **單元與回歸。** 用合成回覆測試空頁、跨頁、重複游標、截斷、分段、零進展、逾時及關閉順序。測試重名卡、路徑穿越、既有輸出、連結、失敗標記、參數衝突和未帶 `-D` 的 RAM 行為。核對請求序列只使用唯讀卡操作。先跑聚焦測試，再於 Windows GNU 與 Debian 13.8 WSL2（PilotLinkM1）各跑 `cargo test`、`cargo build --verbose`、`cargo build --release --bin pilot-link`。PR 的 Ubuntu CI 依 rust.yml 執行 `cargo build --verbose` 與 `cargo test --verbose`。
 
-**整合與使用者流程。** 提議沿用首批六格，掛卡能力均待 Phase 04 確認。每格用 release CLI 執行根清單、卡根、跨頁及空目錄、兩種取檔、缺檔、既有輸出拒寫、重連與來源複核。每平台另測無卡及中途斷線，確認重新連線可用。
+**整合與使用者流程。** 使用者核准 HandEra 持續拒絕 VFS 列舉時，以 Sony T615C Serial 通過原版基準後替代兩格正向流程，保留 HandEra 為不支援案例。仍須六格正向測試。每格用 release CLI 執行根清單、卡根、跨頁及空目錄、兩種取檔、缺檔、既有輸出拒寫、重連與來源複核。每平台另測無卡及中途斷線，確認重新連線可用。
 
 | 模擬器 | 機型／Palm OS | Windows GNU | Debian WSL2 |
 | --- | --- | --- | --- |
-| CloudpilotEmu 2.3.0 | HandEra 330／3.5.2 | Edge、SerialLoom COM7 ↔ COM13 | Chromium、Linux PTY |
+| CloudpilotEmu 2.3.0 | HandEra 330／3.5.2 → Sony CLIÉ T615C／4.1（條件如上） | Edge、SerialLoom COM7 ↔ COM13 | Chromium、Linux PTY |
 | CloudpilotEmu 2.3.0 | Sony CLIÉ T615C／4.1 | Edge 代理、NetSync | Chromium 代理、NetSync |
 | Palm OS Simulator | Tungsten T／5.0 | NetLib 回環 | Wine 32 位元、NetLib 回環 |
 
