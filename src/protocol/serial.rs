@@ -60,6 +60,7 @@ impl SerialSession {
 enum Port {
     Serial(Box<dyn SerialPort>),
     Usb(super::usb::Pipe),
+    Bluetooth(super::bluetooth::Stream),
 }
 
 pub(super) struct Link {
@@ -68,6 +69,17 @@ pub(super) struct Link {
 }
 
 impl Link {
+    pub(super) fn bluetooth(stream: super::bluetooth::Stream) -> Self {
+        Self {
+            port: Port::Bluetooth(stream),
+            reader: FrameReader::default(),
+        }
+    }
+
+    pub(super) fn is_bluetooth(&self) -> bool {
+        matches!(self.port, Port::Bluetooth(_))
+    }
+
     pub(super) fn usb(pipe: super::usb::Pipe) -> Self {
         Self {
             port: Port::Usb(pipe),
@@ -100,6 +112,7 @@ impl Link {
         let bytes = frame.encode()?;
         let port = match &mut self.port {
             Port::Usb(pipe) => return pipe.send(&bytes, deadline),
+            Port::Bluetooth(stream) => return stream.send(&bytes, deadline),
             Port::Serial(port) => port,
         };
         let mut pending = bytes.as_slice();
@@ -130,6 +143,7 @@ impl Read for TimedRead<'_> {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
         match &mut self.port {
             Port::Usb(pipe) => pipe.read(bytes, self.deadline),
+            Port::Bluetooth(stream) => stream.read(bytes, self.deadline),
             Port::Serial(port) => {
                 port.set_timeout(remaining(self.deadline)?)?;
                 port.read(bytes)

@@ -201,10 +201,11 @@ fn send_fragment(
                             if ack.flags & MEMORY_ERROR != 0 {
                                 return Err(invalid("Palm reported a PADP memory error"));
                             }
-                            if (ack.flags & !LONG_SIZE) == sent.flags
-                                && ack.size == sent.size
-                                && ack.body.is_empty()
-                            {
+                            if matches_ack(
+                                &sent,
+                                &ack,
+                                transaction == HANDSHAKE_TRANSACTION && link.is_bluetooth(),
+                            ) {
                                 return Ok(None);
                             }
                         }
@@ -224,6 +225,33 @@ fn send_fragment(
         io::ErrorKind::TimedOut,
         "Palm did not acknowledge the PADP command",
     ))
+}
+
+fn matches_ack(sent: &Packet<'_>, ack: &Packet<'_>, bluetooth_cmp: bool) -> bool {
+    if (ack.flags & !LONG_SIZE) != sent.flags {
+        return false;
+    }
+    // Palm TX appends two opaque bytes after the short Bluetooth CMP ACK header.
+    ack.size == sent.size
+        && (ack.body.is_empty()
+            || (bluetooth_cmp && ack.flags & LONG_SIZE == 0 && ack.body.len() == 2))
+}
+
+#[cfg(test)]
+#[test]
+fn padded_cmp_ack_is_accepted_only_in_bluetooth_handshake() {
+    let init = Packet::parse(&[DATA, FIRST | LAST, 0, 10]).unwrap();
+    let palm = Packet::parse(&[ACK, FIRST | LAST, 0, 10, 0x9f, 0xee]).unwrap();
+    assert!(matches_ack(&init, &palm, true));
+    assert!(!matches_ack(&init, &palm, false));
+    let normal = Packet::parse(&[ACK, FIRST | LAST, 0, 10]).unwrap();
+    assert!(matches_ack(&init, &normal, false));
+    for bytes in [
+        [ACK, FIRST | LAST, 0, 9, 0x9f, 0xee],
+        [ACK, FIRST, 0, 10, 0x9f, 0xee],
+    ] {
+        assert!(!matches_ack(&init, &Packet::parse(&bytes).unwrap(), true));
+    }
 }
 
 fn check_abort(frame: &Frame, transaction: u8) -> io::Result<()> {

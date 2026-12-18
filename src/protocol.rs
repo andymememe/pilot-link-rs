@@ -1,6 +1,7 @@
 //! Hotsync-related Protocols
 
 pub mod base;
+pub mod bluetooth;
 pub mod cmp;
 pub mod dlp;
 pub mod net;
