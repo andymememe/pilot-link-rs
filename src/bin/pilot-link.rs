@@ -17,8 +17,9 @@ use pilot_link::protocol::{
     usb::UsbSession,
 };
 
+mod file;
 mod sync;
-const USAGE: &str = "Usage: pilot-link (list | fetch --name <database> --output <new-dir> | backup --output <new-dir> [--profile palm-desktop] | install --input <file> [--apply] | restore --input <dir> [--apply] | sync --root <dir> --source <id> [--init] [--apply] [--allow-overwrite] [--allow-delete]) --port <serial port | usb: | net:local-IPv4 | bluetooth:device-address> [--timeout-secs <seconds>] [--max-baud <rate>]";
+const USAGE: &str = "Usage: pilot-link (list | fetch --name <database> --output <new-dir> | backup --output <new-dir> [--profile palm-desktop] | install --input <file> [--apply] | restore --input <dir> [--apply] | sync --root <dir> --source <id> [--init] [--apply] [--allow-overwrite] [--allow-delete]) --port <serial port | usb: | net:local-IPv4 | bluetooth:device-address> [--timeout-secs <seconds>] [--max-baud <rate>]\n       pilot-link file [--header|-H] [--list|-l] FILE (select at least one view)";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
 struct Options {
@@ -39,6 +40,7 @@ struct Options {
 fn main() -> ExitCode {
     let mut arguments = env::args().skip(1);
     match arguments.next().as_deref() {
+        Some("file") => file::run(env::args_os().skip(2)),
         Some("--help" | "-h") => {
             println!("{USAGE}");
             ExitCode::SUCCESS
@@ -55,7 +57,7 @@ fn main() -> ExitCode {
                 Err(message) => usage_error(message),
             }
         }
-        _ => usage_error("expected list, fetch, backup, install, restore or sync"),
+        _ => usage_error("expected list, fetch, backup, install, restore, sync or file"),
     }
 }
 
