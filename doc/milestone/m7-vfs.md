@@ -20,7 +20,7 @@ pilot-link fetch --port COM13 -D /M7CARD/PALM --name sample.bin --output ./m7-co
 
 ## 驗收條件
 
-1. 兩平台的使用者都能從根清單找到測試卡，進入卡根及子目錄，辨認檔案與目錄。名稱、類型與合成清單及原版一致，跨頁無遺漏或重複，空目錄可辨認。
+1. 兩平台的使用者都能從根清單找到測試卡，進入卡根及子目錄，辨認檔案與目錄。名稱、類型與合成清單及原版一致。使用者核准原版列舉崩潰的案例以合成卡內容及封包為準，Rust 仍須完整列舉，跨頁無遺漏或重複，空目錄可辨認。
 2. 使用者能分別取回空檔和跨多次讀取的二進位檔。長度與 SHA-256 均符合已知來源及原版取回結果。重連後能再次列目錄，卡上樹狀清單與各檔內容不變。
 3. 無卡、路徑不存在、傳輸中斷及輸出衝突均有明確結果。空卡槽可回報無磁碟區，取檔失敗須以非零狀態結束，既有資料保持不變，殘檔不得標成成功。使用者可從 README 查到重跑方式、支援組合及與原版的差異。
 
@@ -44,12 +44,12 @@ pilot-link fetch --port COM13 -D /M7CARD/PALM --name sample.bin --output ./m7-co
 
 **單元與回歸。** 用合成回覆測試空頁、跨頁、重複游標、截斷、分段、零進展、逾時及關閉順序。測試重名卡、路徑穿越、既有輸出、連結、失敗標記、參數衝突和未帶 `-D` 的 RAM 行為。核對請求序列只使用唯讀卡操作。先跑聚焦測試，再於 Windows GNU 與 Debian 13.8 WSL2（PilotLinkM1）各跑 `cargo test`、`cargo build --verbose`、`cargo build --release --bin pilot-link`。PR 的 Ubuntu CI 依 rust.yml 執行 `cargo build --verbose` 與 `cargo test --verbose`。
 
-**整合與使用者流程。** 使用者核准 HandEra 持續拒絕 VFS 列舉時，以 Sony T615C Serial 通過原版基準後替代兩格正向流程，保留 HandEra 為不支援案例。仍須六格正向測試。每格用 release CLI 執行根清單、卡根、跨頁及空目錄、兩種取檔、缺檔、既有輸出拒寫、重連與來源複核。每平台另測無卡及中途斷線，確認重新連線可用。
+**整合與使用者流程。** 使用者核准 HandEra 持續拒絕 VFS 列舉時，以 Sony T615C Serial 通過原版基準後替代兩格正向流程，保留 HandEra 為不支援案例。使用者另核准試用其他 Palm OS 4.x ROM 的 Serial 連線，以及具備 SimSlotDrvr／HostFS 的 Treo 650 替代 Tungsten T。兩者均須先通過上述原版基準，仍須六格正向測試。每格用 release CLI 執行根清單、卡根、跨頁及空目錄、兩種取檔、缺檔、既有輸出拒寫、重連與來源複核。每平台另測無卡及中途斷線，確認重新連線可用。
 
 | 模擬器 | 機型／Palm OS | Windows GNU | Debian WSL2 |
 | --- | --- | --- | --- |
-| CloudpilotEmu 2.3.0 | HandEra 330／3.5.2 → Sony CLIÉ T615C／4.1（條件如上） | Edge、SerialLoom COM7 ↔ COM13 | Chromium、Linux PTY |
+| CloudpilotEmu 2.3.0 | HandEra 330／3.5.2 → Sony CLIÉ T615C／4.1 或其他 4.x ROM（條件如上） | Edge、SerialLoom COM7 ↔ COM13 | Chromium、Linux PTY |
 | CloudpilotEmu 2.3.0 | Sony CLIÉ T615C／4.1 | Edge 代理、NetSync | Chromium 代理、NetSync |
-| Palm OS Simulator | Tungsten T／5.0 | NetLib 回環 | Wine 32 位元、NetLib 回環 |
+| Palm OS Simulator | Tungsten T／5.0 → Treo 650（候選） | NetLib 回環 | Wine 32 位元、NetLib 回環 |
 
 **成果判定。** 六格初始均為 `UNVERIFIED`。逐格記錄版本、平台、模擬器、機型、OS、掛卡方式、命令、退出碼、清單差異、摘要與重連結果。所有必要格及技術檢查通過後才能宣告完整技術驗證。首批 RAM 成績無法證明 VFS 可用，模擬器缺少掛卡能力時仍列為 `UNVERIFIED`。
