@@ -89,6 +89,63 @@ Record databases produce PDB files and resource databases produce PRC files. Fil
 
 Only use an output directory after a successful exit (0). Existing directories are never reused. A failed transfer exits with 1 and leaves a `.incomplete` marker alongside any partial data. Retry with a new directory. Keep other processes from changing the destination during transfer. Completion requires all file writes and a successful EndOfSync. This workflow does not install or restore data.
 
+## Inspect a PDB or PRC offline
+
+Build from the repository root with `cargo build --release --bin pilot-link`. Use
+`./target/release/pilot-link.exe` in Windows PowerShell or `./target/release/pilot-link`
+on Linux. For the HandEra example, start with an isolated emulator image containing
+the M4 test databases. Substitute your serial endpoint for COM13 (for example,
+`/dev/pts/1` on Linux). Start a new HotSync for each command when prompted.
+
+```sh
+./target/release/pilot-link list --port COM13
+./target/release/pilot-link fetch --port COM13 --name M4Records --output ./records
+./target/release/pilot-link fetch --port COM13 --name M4Resources --output ./resources
+```
+
+For the Sony and Tungsten network examples, follow the [emulator setup](tools/palm-os/README.md#network-hotsync)
+and use `list --port net:127.0.0.1`, then `fetch --port net:127.0.0.1 --name NetworkDB --output ./network`.
+Wait for HotSync to finish and disconnect. If you already have a backup, start here
+with its actual filename.
+
+```sh
+./target/release/pilot-link file --header --list ./records/M4Records.pdb
+./target/release/pilot-link file -H -l ./resources/M4Resources.prc
+./target/release/pilot-link file -H -l ./network/NetworkDB.pdb
+```
+
+Select one or both views and supply one file. The header always prints first.
+The command opens no device, creates no output files and prints no rows until
+the entire database validates. Exit codes are 0 for success, 1 for I/O or
+format errors and 2 for usage errors. Diagnostics go to stderr.
+
+### Compatibility with pilot-link 0.12.5
+
+| Original operation | Rust command | Fields compared in file order |
+| --- | --- | --- |
+| `pilot-file -H FILE` | `file --header FILE` or `file -H FILE` | Name, numeric flags, version, modification number, type, creator |
+| `pilot-file -l FILE` | `file --list FILE` or `file -l FILE` | Entry count, zero-based index and byte length, then PDB attributes, category and UID or PRC type and ID |
+
+Output is tab-separated. Flags, attributes and UIDs use hexadecimal. Non-printable
+bytes use `\xNN` and backslashes are doubled. An empty list shows `entries` with
+count 0 and the column headings. The header selects the index format regardless
+of filename. The existing [reader](src/palm_file.rs) accepts classic single-index
+files with at most 65,535 entries, 64 MiB of payload and 65,535 bytes per block.
+Install and restore still check extensions. Dates, flag descriptions, other
+`pilot-file` options, multiple inputs, content dumps, extraction and editing are
+outside this release build's inspection support.
+
+The [M7 results](doc/task/m7.md) cover Windows GNU and Debian 13.8 WSL2 on
+HandEra 330 (3.5.2), Sony CLIÉ T615C (4.1) and Tungsten T (5.0).
+Historical results for existing commands are separate from this inspection run.
+
+| Existing commands | Earlier scope and evidence |
+| --- | --- |
+| `list` | [Read-only inventory](doc/task/m3-read-only-hotsync.md) |
+| `fetch`, `backup` | [Database transfers](doc/task/m4-database-backup.md), [network](doc/task/m6-transport-devices.md), [USB limitations](doc/task/m6.1-usb.md), [Bluetooth](doc/task/m6.2-bluetooth.md) |
+| `install`, `restore` | [Write workflows](doc/task/m5-install-restore-sync.md) |
+| `sync` | [Incremental sync](doc/task/m5.1-incremental-sync.md) |
+
 ## Install and restore synthetic test databases
 
 Use **only a disposable CloudpilotEmu HandEra 330 session** with Palm OS 3.5.2 and DLP 1.2. Save and test a clean snapshot first. Confirm the virtual serial pair or PTY and check the RAM inventory with `list`. The version check cannot distinguish an emulator from a real handheld. Keep the source directory private and unchanged during preflight.
