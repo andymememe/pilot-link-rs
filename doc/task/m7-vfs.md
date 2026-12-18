@@ -24,6 +24,26 @@ Status: Blocked。分支 `codex/m7-vfs`，增量前 HEAD `c2d8e13f8906ea62b85ff4
 - Debian WSL2 PilotLinkM1、Chromium、CloudpilotEmu 2.3.0、HandEra 330／3.5.2、Serial PTY。每次以新瀏覽器載入 target/m4/fixture.bin。執行 `wsl -d PilotLinkM1 -- python3 target/m7-vfs/run.py fetch`（掛卡，/tmp/pilot-link-m5.mzzhau60）、參數換成 `none`（無卡，/tmp/pilot-link-m5.3xa61c9d）。初次掛卡列舉在 /tmp/pilot-link-m5.s926vmur。各目錄保留 bridge.log、refroot.log、screen.png，取檔另有 reffetch.log。腳本與映像只留本機 target/m7-vfs/。
 - 原版 `/tmp/pilot-link-c.rVUbWk/source/src/pilot-xfer -p <PTY> -D / -l` 掛卡兩次、無卡一次均退出 0，顯示 Not ready reading drive C，未列出卡。掛卡後重連 `pilot-xfer -p <PTY> -D /M7CARD/PALM -f sample.bin` 退出 0，報路徑不存在，未產生檔案。模擬器 isCardMounted 分別為 true、false，四次 0x55 均回 0xd5、錯誤 0x0002（pi-dlp.h 的 dlpErrIllegalReq）。本快照拒絕磁碟區列舉，尚不能證明客體 OS 已掛載檔案系統。
 - 此格原版基準 FAIL。Windows HandEra、兩平台 Sony 與 Tungsten 五格未測，六格 VFS 技術驗證均 UNVERIFIED。建議待使用者核准後先試 Sony T615C Serial 替代兩格 HandEra 正向流程，保留 HandEra 作不支援錯誤案例。Sony Serial 可行性未驗證。未改矩陣。待確認後續 Phase 04，仍須確認兩傳輸分段、短讀與下一命令。Phase 05、06 未開始，未改 Rust、未跑 Cargo、未做完工審查或驗收。
+
 ## Phase 04　Serial 替代條件核准
 
 Status: In progress。起點 `49ada7614f958bb813aba59d69c91a98e6a75268`，分支與四項既有未追蹤內容不變。本增量限 `doc/milestone/m7-vfs.md`、`doc/task/m7-vfs.md`。使用者同意 Sony Serial 先通過原版基準才替代 HandEra 兩格，保留六格正向與 HandEra 拒絕案例。規劃單檔 harness-validator --stage planning --proposed doc/milestone/m7-vfs.md --allow doc/milestone/m7-vfs.md --plan doc/milestone/m7-vfs.md --strict PASS。接續在本機 target/m7-vfs/ 隔離副本測原版，假設拒絕與裝置 DLP 實作有關，若 Sony 同樣回 0x0002 則不能僅靠換機解決。尚未確認替代可行。
+
+## Phase 04　Sony NetSync 取檔與矩陣阻礙（2026-12-19）
+
+Status: Blocked。增量前 `192b924c89890f4659d46ea8d3266b2a2c76f88d`，同分支及四項既有未追蹤內容。本增量僅提交 `doc/task/m7-vfs.md`。本機證據在 `target/m7-vfs/p04/`，以下相對路徑均從該目錄起算。Debian WSL2 PilotLinkM1，`bash target/m7-vfs/p04/lab.sh` 啟動隔離 Wine 32、Chromium 及代理，`node sony.cjs` 載入首批 Sony 測試快照副本。WSL 目錄 `/tmp/tmp.4ycispOKxJ`。初次 CDP 匯入逾時，重啟獨立瀏覽器情境後成功。所有測試程序均已結束。
+
+### Sony CLIÉ T615C／4.1，CloudpilotEmu 2.3.0，Chromium NetSync
+
+- 原 8 MiB 映像匯入提示不相容 Memory Stick。依模擬器建立的 31 MB 卡實際容量，用 `../pkg/usr/sbin/mkfs.fat -a --invariant -C -n M7CARD sony.img 31712`、`../pkg/usr/bin/mcopy -i sony.img -s ../PALM ::` 建 32473088 bytes 副本，SHA-256 `725c565206246253de54897cf3dd904b3de1b8cdb4f7c18117b0e062e23b6356`。匯入、Insert stick 後客體顯示 M7CARD。原版在卡內見新增 Launcher。原始映像未直接掛載。
+- 各案例從新目錄執行 `/tmp/pilot-link-c.rVUbWk/source/src/pilot-xfer -p net:127.0.0.1 -D /M7CARD/PALM -l`，變體見同名 .sh、各目錄 result.log。sroot 改用 `-D / -l` 退出 0，報 M7CARD: No such file or directory 且印 PALM。sdir 退出 0，列 EMPTY、PAGES、SAMPLE.BIN、ZERO.BIN、Launcher。sfetch、snet 改用 `-f sample.bin` 退出 0，131073 bytes，與 mtype 讀回及上節合成檔 SHA-256 59143c73…60c16ff 相符。szero 用 `-f zero.bin` 退出 0，0 bytes。
+- `snet/trace` 以 strace 6.13 限定原版程序。0x47 回 0xc7 與 4-byte 計數，交易 09、4a 各接 64 個 1024-byte NET 資料框，8b 接 1 個 1-byte 框，同次資料沿用請求編號，下一命令 8d 關檔。現有 net.rs request 只收一框後遞增，需在工作階段內支援後續資料、限制長度與共用期限。尚未確認 Serial，未決定架構。
+- 短讀對照 `bash short.sh` 只將原版副本最後請求由 1 改為 2，連結原 libpisock，`bash sshort.sh`。sshort/trace 見回覆計數 1、NET 宣告 2，未讀到該框內容，8c 關檔成功。退出 0 卻僅 131072 bytes。此為診斷副本，不能算完整取檔。
+- sempty 用 `-D /M7CARD/PALM/EMPTY -l`，回 d1 00 29 0d 後原版 SIGSEGV，退出 139。解除 HotSync 錯誤重連，spages 用 `-D /M7CARD/PALM/PAGES -l`，退出 0。第一頁已回全部 256 筆與 ffffffff，原版僅印 F0000 至 F0063。pilot-xfer.c print_dir 上限 64，dlp.c 只複製上限內項目。256 筆無法驗證跨頁。
+- `bash pages.sh` 在新副本補至 F1535.TXT，pages.img SHA-256 `b69cff5e7c697a4c9c3798b3b14cd3a06a6ec3f30989d0b7e5b58320063fc97b`。換卡重測 slarge，首批 1188 筆，下一次送游標 000094c0 回 d1 00 00 04，原版 SIGSEGV 退出 139。`bash enum.sh`、`bash senum.sh` 用診斷副本跳過逐檔開啟，連續列舉仍同樣失敗。尚未確定裝置拒絕原因與原版崩潰位置。sagain 重連原版取檔退出 0，長度、完整摘要均相符。
+
+### 尚未通過的必要條件
+
+- Sony Serial，Chromium PTY。由上述 Sony 匯出 sony.bin，`wsl -d PilotLinkM1 -- python3 target/m7-vfs/p04/run.py fetch`，PEG-T600、掛卡 true、Local Cradle/Cable。原版根列舉等候 60 秒逾時，bridge.log 未見 Serial 資料，未到取檔。見 `/tmp/pilot-link-m5.lkve_wup`。獨立畫面檢查 e15oe6mu 顯示另選項為 IR，3cx25ezo 確認點擊後進入連線畫面。不能據此斷定硬體不支援。替代條件尚未滿足。
+- Tungsten T／5.0，Wine 32 位元 Palm OS Simulator。校正後 Card Info 顯示 No Card Inserted。現有副本含 RAMDisk.dll，未找到可將合成卡匯入此版本的操作，未跑原版。此結果不證明所有掛載方式均不可行。Windows 三格未測。六格完整基準與 Rust 驗證仍 UNVERIFIED。
+- 提案待確認。保留六格，先以其他本機 Palm OS 4.x ROM 驗證 Serial，並以具備 SimSlotDrvr／HostFS 的 Treo 650 模擬器試替 Tungsten 兩格，候選均須原版通過後才能替代。Sony NetSync 的空目錄與跨頁建議改以合成卡清單和封包為判準，仍要求 Rust 正確列完整目錄，不接受截斷。未核准前不改矩陣或驗收方式。Phase 05、06 未進入，未改 Rust、未跑 Cargo、未做完工審查或驗收。
