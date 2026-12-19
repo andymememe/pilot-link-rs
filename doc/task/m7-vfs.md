@@ -2,7 +2,7 @@
 
 ## 實機交接
 
-**Phase 04　m130（Palm OS 4.1.2，COM8）[同步前卡片複核](#m130-同步前卡片複核)通過。** 下一步插回專用卡，從 WSL2 經原樣轉送的 PTY 執行原版磁碟區列舉。尚未建立 DLP 工作階段。
+**Phase 04　m130（Palm OS 4.1.2，COM8）[原版已列出卡根及 PALM](#m130-原版磁碟區與目錄)。** 空白標籤用 `/card1` 定位。接續原版取檔、重連及來源複核。
 
 **先前交接紀錄（機型已更正）。** 使用者已核准實機優先、模擬器回歸，依[更新後的第二批計畫](../milestone/m7-vfs.md)執行。以下歷史紀錄保留作對照。分支 `codex/m7-vfs`，更新前 `31afb98dc5b766e418f4633c3624fc564306bf53`，僅改 `doc/milestone/m7-vfs.md`、`doc/task/m7-vfs.md`。原有四項未追蹤內容不動。沒有進行中的程序，六格實機均為 `UNVERIFIED`。第三台候選 SJ30 待確認，暫不用準備。兩份 Markdown 的 harness-validator planning 提案檢查及 `git diff --check` 均通過。
 
@@ -135,3 +135,11 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 - 同步前複核 PASS。卡根及 PALM 各為原有的 3、6 個項目，未見增減。Audio、Launcher、EMPTY 為空。PAGES 恰為 F0000.TXT 至 F1535.TXT 各一次。以 Python 逐檔讀回比對 1538 個合成檔的內容、長度和 SHA-256，全部符合來源。既有 programs 子樹仍為一個子目錄及一個檔案，僅記錄中繼資料，不讀檔案內容，不進入 Windows 系統目錄。
 - 本機 `target/m7-vfs/m130-presync-lxzw9fmn/` 保留 `tree.json` 和 `files.json`。後者與首次讀回及來源清單逐位元組一致，SHA-256 為 `2ed95ae9f647e06d1ad5dd92cbc5452bb1f006b948ec4d6f12ec745cdf822ac4`。測試後重比。Windows Shell 退出後讀卡機仍保留空槽代號，確認無分割區、容量、檔案系統且 IsReady 為 false。未在卡上寫檔。
 - 下一步在 m130 使用 Local、Cradle/Cable，原版先執行 `-D / -l`。尚無實機 DLP 結果，六格仍為 `UNVERIFIED`。
+
+### m130 原版磁碟區與目錄
+
+2026-12-20，增量前 `4811dd6`，同分支及四項未追蹤內容，僅提交本檔。以下實機證據在本機 `target/m7-vfs/m130-serial-jjs8ig01/`，每次獨立目錄保留 trace、result.log、exit。從倉庫根目錄執行 `wsl -d PilotLinkM1 --exec python3 -B target/m7-vfs/m130-serial-jjs8ig01/baseline.py -D / -l`。Debian 13.8 WSL2 執行 `PILOTRATE=9600 /tmp/pilot-link-c.rVUbWk/source/src/pilot-xfer -p serial:/dev/pts/1 -D / -l`，Windows 經 COM8 原樣轉送，不轉換 PADP 標頭。
+
+- `run-4b51opw2`，`-D / -l` 退出 0。ReadSysInfo 版本 0x04123000。0x55 回一個磁碟區 0x0003，0x56 回覆中的 slotRefNum 為 1，0x57 回空標籤。原版直接列卡根 PALM、Audio、System Volume Information，未印出卡名。依 findVFSPath 的 card 加插槽編號規則改用 /card1。
+- `run-_wqigh0r`，`-D /card1/PALM -l` 退出 0。列出 Launcher、programs、EMPTY、PAGES、ZERO.BIN、SAMPLE.BIN，與來源比對僅兩個檔名大小寫不同。長度 0 和 131073 正確。原版唯讀開啟各項查詢屬性，未列舉 programs 內部。CMP 前一個 SLP type 3 前導框 CRC 不符（收到 98e4，計算 9864），原因未定。
+- 兩次 CMP 均選 9600，從 CMP 起 SLP 標頭及 CRC 通過。各有 23、35 對 DLP 請求及回覆，PADP 使用 6 bytes 長標頭，交易編號逐對相符，EndOfSync 均回 af 00 00 00。0x51 首次回游標 ffffffff 和 3、6 筆，再次回 0 筆。0x5c 查目錄大小各 3、4 次回 0x2a12，原版仍印出 32765、32767，不採用為目錄大小。尚待取檔及重連，六格仍為 `UNVERIFIED`。
