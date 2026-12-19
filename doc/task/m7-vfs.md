@@ -2,7 +2,7 @@
 
 ## 實機交接
 
-**m515 已確認 Palm OS 4.1.2，下一步辨認 RS-232 底座或線材。** 見[主機端預檢](#m515-主機端預檢)及[掌機狀態](#m515-掌機狀態)。尚未指定 COM 埠或確認測試卡，未啟動 HotSync。以下保留交接起點。
+**m515（Palm OS 4.1.2）已接 DB9 底座並充電，實際 COM 埠待辨認。** 見[主機端預檢](#m515-主機端預檢)及[掌機狀態](#m515-掌機狀態)。尚未確認測試卡，未啟動 HotSync。以下保留交接起點。
 
 **Phase 04 等待實機，從 m515 開始。** 使用者已核准實機優先、模擬器回歸，依[更新後的第二批計畫](../milestone/m7-vfs.md)執行。以下歷史紀錄保留作對照。分支 `codex/m7-vfs`，更新前 `31afb98dc5b766e418f4633c3624fc564306bf53`，僅改 `doc/milestone/m7-vfs.md`、`doc/task/m7-vfs.md`。原有四項未追蹤內容不動。沒有進行中的程序，六格實機均為 `UNVERIFIED`。第三台候選 SJ30 待確認，暫不用準備。兩份 Markdown 的 harness-validator planning 提案檢查及 `git diff --check` 均通過。
 
@@ -95,3 +95,5 @@ Status: Blocked。以上實驗均已停止。S320 與 Treo 650 都未到原版 V
 ### m515 掌機狀態
 
 Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變。僅更新 `doc/task/m7-vfs.md`。使用者在 Palm m515 上確認 Palm OS 4.1.2、電池目測滿格、可正常操作。尚未取得通訊證據，六格實機仍為 `UNVERIFIED`。下一步確認底座或同步線的電腦端接頭，再決定接線及實際 COM 埠。
+
+2026-12-20，增量前 `aecde19`，同分支及三項未追蹤檔案，僅更新本檔。使用者確認 DB9 RS-232 底座直連電腦，m515 已放上並顯示充電。Windows 再查 SERIALCOMM 及 Win32_PnPEntity，AX99100 的 StnSerial0 為 COM3、StnSerial1 為 COM8，兩者狀態 OK，未見 HotSync 程序。供電及裝置清單無法判定實際接線或埠是否可用。未開埠、未同步。下一步確認另一個序列埠有無接其他設備，避免干擾，再依掌機送出的 Serial 訊號辨認端點。六格仍為 `UNVERIFIED`。
