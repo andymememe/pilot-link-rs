@@ -2,7 +2,7 @@
 
 ## 實機交接
 
-**2026-12-19　m515 主機端預檢完成，等待使用者確認掌機版本與電量。** 見[預檢結果](#m515-主機端預檢)。尚未指定 COM 埠或確認測試卡，未啟動 HotSync。以下保留交接起點。
+**m515 已確認 Palm OS 4.1.2，下一步辨認 RS-232 底座或線材。** 見[主機端預檢](#m515-主機端預檢)及[掌機狀態](#m515-掌機狀態)。尚未指定 COM 埠或確認測試卡，未啟動 HotSync。以下保留交接起點。
 
 **Phase 04 等待實機，從 m515 開始。** 使用者已核准實機優先、模擬器回歸，依[更新後的第二批計畫](../milestone/m7-vfs.md)執行。以下歷史紀錄保留作對照。分支 `codex/m7-vfs`，更新前 `31afb98dc5b766e418f4633c3624fc564306bf53`，僅改 `doc/milestone/m7-vfs.md`、`doc/task/m7-vfs.md`。原有四項未追蹤內容不動。沒有進行中的程序，六格實機均為 `UNVERIFIED`。第三台候選 SJ30 待確認，暫不用準備。兩份 Markdown 的 harness-validator planning 提案檢查及 `git diff --check` 均通過。
 
@@ -91,3 +91,7 @@ Status: Blocked。以上實驗均已停止。S320 與 Treo 650 都未到原版 V
 - 既有 `target/m7-vfs/p04/` 下的 `pages.img`、`sfetch/sample.bin` 和 `szero/zero.bin` 經 `sha256sum` 與上文摘要相符。以 `target/m7-vfs/pkg/usr/bin/mdir -b -i` 讀映像，Python 比對 EMPTY 為空、PAGES 恰為 F0000.TXT 至 F1535.TXT 各一次。兩個舊取回檔逐位元組符合合成規格。以上僅核對本機舊證據。
 
 六格實機仍為 `UNVERIFIED`。未操作實體卡或掌機，沒有測試程序等待同步。先確認 m515 的 Palm OS 版本、電量，再確認 RS-232 底座、接線及專用空白 SD 卡與可寫入範圍。暫停 S320、Treo 650 排查。未改 Rust、未跑建置或測試套件，未進入 Phase 05、06。
+
+### m515 掌機狀態
+
+Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變。僅更新 `doc/task/m7-vfs.md`。使用者在 Palm m515 上確認 Palm OS 4.1.2、電池目測滿格、可正常操作。尚未取得通訊證據，六格實機仍為 `UNVERIFIED`。下一步確認底座或同步線的電腦端接頭，再決定接線及實際 COM 埠。
