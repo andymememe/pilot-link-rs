@@ -2,21 +2,21 @@
 
 ## 實機交接
 
-**m515（Palm OS 4.1.2）已在 COM8 送出有效的 CMP WakeUp。[測試卡](#m515-測試卡)已建立合成資料、讀回核對並退出。** 見[主機端預檢](#m515-主機端預檢)及[掌機狀態](#m515-掌機狀態)。下一步由使用者在 m515 的 Card Info 確認卡名及容量。尚未建立 DLP 工作階段。以下保留交接起點。
+**Phase 04　使用者確認 COM8 上的掌機是 m130（Palm OS 4.1.2），已核准替換 m515 的兩格。** [Card Info 已辨識 SD 卡](#m130-機型更正及首次掛卡)。下一步安全取出卡片，在讀卡機核對首次掛卡後的目錄與合成檔摘要。尚未建立 DLP 工作階段。
 
-**Phase 04 等待實機，從 m515 開始。** 使用者已核准實機優先、模擬器回歸，依[更新後的第二批計畫](../milestone/m7-vfs.md)執行。以下歷史紀錄保留作對照。分支 `codex/m7-vfs`，更新前 `31afb98dc5b766e418f4633c3624fc564306bf53`，僅改 `doc/milestone/m7-vfs.md`、`doc/task/m7-vfs.md`。原有四項未追蹤內容不動。沒有進行中的程序，六格實機均為 `UNVERIFIED`。第三台候選 SJ30 待確認，暫不用準備。兩份 Markdown 的 harness-validator planning 提案檢查及 `git diff --check` 均通過。
+**先前交接紀錄（機型已更正）。** 使用者已核准實機優先、模擬器回歸，依[更新後的第二批計畫](../milestone/m7-vfs.md)執行。以下歷史紀錄保留作對照。分支 `codex/m7-vfs`，更新前 `31afb98dc5b766e418f4633c3624fc564306bf53`，僅改 `doc/milestone/m7-vfs.md`、`doc/task/m7-vfs.md`。原有四項未追蹤內容不動。沒有進行中的程序，六格實機均為 `UNVERIFIED`。第三台候選 SJ30 待確認，暫不用準備。兩份 Markdown 的 harness-validator planning 提案檢查及 `git diff --check` 均通過。
 
 ### 使用者準備與操作
 
-1. 先備妥已充電的 m515、充電器、相容的 [RS-232 Serial HotSync 底座或線](https://cybarcode.com/sites/cy/files/manuals/palm/m515_user_manual.pdf#page=14)。電腦沒有序列埠時加 USB 轉 RS-232 轉接器及驅動。一般 USB 同步底座無法代替此路徑。再備 Tungsten C、充電器、支援 2.4 GHz 802.11b 的隔離測試基地台，以及可接入同一測試網段的電腦。
+1. 先備妥已充電的 m130、充電器、相容的 RS-232 Serial HotSync 底座或線。電腦沒有序列埠時加 USB 轉 RS-232 轉接器及驅動。一般 USB 同步底座無法代替此路徑。再備 Tungsten C、充電器、支援 2.4 GHz 802.11b 的隔離測試基地台，以及可接入同一測試網段的電腦。
 2. 準備讀卡機和一張兩台可辨識的空白標準 SD 卡，可輪流使用。先備份重要資料，取出收藏用卡。若有舊資料、要求初始化或格式化，停止並回報，不要重設掌機。先確認卡片身分及可寫入範圍，再由接手者協助準備合成檔。安全退出讀卡機後插入 Palm，在 Card Info 核對卡名及容量。記下兩台實際 Palm OS 版本。
-3. **m515** 接上底座及轉接器，在裝置管理員確認 COM 編號。暫時退出占用該埠的 HotSync Manager。開啟 HotSync，選 Local 和 Cradle/Cable（若有多個選項，選序列連線）。告知接手者 OS、卡名、容量、線材及 COM 編號。等主機命令就緒後按一次同步鍵，每次完成後等下一個指示再按。
+3. **m130** 接上底座，必要時使用轉接器，在裝置管理員確認 COM 編號。暫時退出占用該埠的 HotSync Manager。開啟 HotSync，選 Local 和 Cradle/Cable（若有多個選項，選序列連線）。告知接手者 OS、卡名、容量、線材及 COM 編號。等主機命令就緒後按一次同步鍵，每次完成後等下一個指示再按。
 4. **Tungsten C** 連到隔離 Wi-Fi，確認掌機與主機可互通，記下兩端測試網卡 IPv4。不要降低日常網路安全設定。接手者確認監聽與防火牆後，依[手冊第 310–312 頁](https://palmdr.com/Manuals/Handbook_for_the_TC.pdf#page=322)在 HotSync 選 Network，點同步圖示。首次找不到電腦時選 Other，手動填入掌機可達的主機 IPv4，完成設定再同步。不要填 127.0.0.1。無須提供 Wi-Fi 密碼。
 5. 每次回報畫面結果或完整錯誤文字，遮住個人資訊。同步中不拔卡、不斷電。結束後等候確認工作階段已關閉，再交回測試卡複核，復原原本連線設定。
 
 ### 接手者執行順序
 
-1. 重讀 AGENTS.md 和第二批計畫，核對 `git status -sb`、`git log -2 --oneline`。核實原版 0.12.5 工具與本機證據仍在，勿假設 WSL 暫存路徑持久。先確認 m515 及專用卡，無須等兩台同時到位。
+1. 重讀 AGENTS.md 和第二批計畫，核對 `git status -sb`、`git log -2 --oneline`。核實原版 0.12.5 工具與本機證據仍在，勿假設 WSL 暫存路徑持久。先確認 m130 及專用卡，無須等兩台同時到位。
 2. 僅在已確認的空白卡建立合成檔，先於本機驗證，再逐檔複製，不覆寫或整卡灌映像。沿用下文 Phase 04 的 sample.bin（131073 bytes）、zero.bin、PALM/EMPTY 和 PALM/PAGES，PAGES 補至 F0000.TXT 至 F1535.TXT 共 1536 筆。初次掛卡後記錄系統新增目錄，再建立測試前清單與各檔 SHA-256。兩台之間重新核對。若未實際跨頁，另備更大合成目錄後重測。
 3. Windows 和 Linux 分別驗證實體端點，一次只讓一個程序持有連線。NetSync 未加密且不驗證對端，依 [README](../../README.md) 僅綁定隔離網卡，事先限定 TCP 14238 只允許測試 Palm，核對來源，測後解除臨時規則。先確認 WSL2 的裝置映射及網路可達性，未經同意不改主機設定。
 4. 每次使用全新本機工作目錄，先執行 `pilot-xfer -p <端點> -D / -l` 再通知使用者同步。端點用實際序列裝置或 `net:<主機IPv4>`。依回覆卡名改用 `-D /<卡名> -l`、`-D /<卡名>/PALM -l`，再分別用 `-D /<卡名>/PALM -f sample.bin`、`-D /<卡名>/PALM -f zero.bin`，重連後再列目錄。僅讀合成資料，不同步私人資料庫。已知原版崩潰案例依合成清單和封包驗證，Rust 仍須列全。
@@ -81,7 +81,7 @@ Status: In progress。增量前 `eed2e3dc58523a4eb2b1993560a8cb50207454ce`，分
 
 Status: Blocked。以上實驗均已停止。S320 與 Treo 650 都未到原版 VFS 列舉或取檔，不能替換。下次可用全新 NVFS 副本，僅於 HotSync 前附加追蹤，對照首批僅填 Primary PC Address 的設定。Serial 仍缺可連線並支援 VFS 的 4.x 組合。六格及 Windows 實測仍 UNVERIFIED。未進入 Phase 05、06，未變更 Rust、執行 Cargo、完工審查或驗收。
 
-## m515 主機端預檢
+## m130 主機端預檢
 
 2026-12-19，Phase 04。增量前 `codex/m7-vfs` 本機及 origin 均為 `53d8a742c7c088a2dd9914162b6011216d314a2f`。僅更新 `doc/task/m7-vfs.md`。保留未追蹤的 `AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md` 和已忽略的本機圖譜。
 
@@ -90,19 +90,19 @@ Status: Blocked。以上實驗均已停止。S320 與 Treo 650 都未到原版 V
 - Linux Python 3.13.5 的原始模式 PTY 雙向各傳 0x00 至 0xff，逐位元組相符。從 WSL 啟動 Windows Python 3.14.3，載入 `target/m2-windows-runtime/pyserial` 3.5，以 `loop://` 回送上述序列四次共 1024 bytes，相符。舊 `target/m3-wsl-com.py` 指定的 MSYS2 Python 已不存在，且固定 COM8 及 RAM 列舉，勿直接執行。實測須用確認的埠、現有 Windows Python 和 `target/m3-com-relay.py`，以 9600 baud 原樣轉送，原版指定 `PILOTRATE=9600` 及 `-D /`。尚未驗證實體連線或 PADP 交易。
 - 既有 `target/m7-vfs/p04/` 下的 `pages.img`、`sfetch/sample.bin` 和 `szero/zero.bin` 經 `sha256sum` 與上文摘要相符。以 `target/m7-vfs/pkg/usr/bin/mdir -b -i` 讀映像，Python 比對 EMPTY 為空、PAGES 恰為 F0000.TXT 至 F1535.TXT 各一次。兩個舊取回檔逐位元組符合合成規格。以上僅核對本機舊證據。
 
-六格實機仍為 `UNVERIFIED`。未操作實體卡或掌機，沒有測試程序等待同步。先確認 m515 的 Palm OS 版本、電量，再確認 RS-232 底座、接線及專用空白 SD 卡與可寫入範圍。暫停 S320、Treo 650 排查。未改 Rust、未跑建置或測試套件，未進入 Phase 05、06。
+六格實機仍為 `UNVERIFIED`。未操作實體卡或掌機，沒有測試程序等待同步。先確認 m130 的 Palm OS 版本、電量，再確認 RS-232 底座、接線及專用空白 SD 卡與可寫入範圍。暫停 S320、Treo 650 排查。未改 Rust、未跑建置或測試套件，未進入 Phase 05、06。
 
-### m515 掌機狀態
+### m130 掌機狀態
 
-Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變。僅更新 `doc/task/m7-vfs.md`。使用者在 Palm m515 上確認 Palm OS 4.1.2、電池目測滿格、可正常操作。尚未取得通訊證據，六格實機仍為 `UNVERIFIED`。下一步確認底座或同步線的電腦端接頭，再決定接線及實際 COM 埠。
+Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變。僅更新 `doc/task/m7-vfs.md`。使用者在 Palm m130 上確認 Palm OS 4.1.2、電池目測滿格、可正常操作。尚未取得通訊證據，六格實機仍為 `UNVERIFIED`。下一步確認底座或同步線的電腦端接頭，再決定接線及實際 COM 埠。
 
-2026-12-20，增量前 `aecde19`，同分支及三項未追蹤檔案，僅更新本檔。使用者確認 DB9 RS-232 底座直連電腦，m515 已放上並顯示充電。Windows 再查 SERIALCOMM 及 Win32_PnPEntity，AX99100 的 StnSerial0 為 COM3、StnSerial1 為 COM8，兩者狀態 OK，未見 HotSync 程序。供電及裝置清單無法判定實際接線或埠是否可用。未開埠、未同步。下一步確認另一個序列埠有無接其他設備，避免干擾，再依掌機送出的 Serial 訊號辨認端點。六格仍為 `UNVERIFIED`。
+2026-12-20，增量前 `aecde19`，同分支及三項未追蹤檔案，僅更新本檔。使用者確認 DB9 RS-232 底座直連電腦，m130 已放上並顯示充電。Windows 再查 SERIALCOMM 及 Win32_PnPEntity，AX99100 的 StnSerial0 為 COM3、StnSerial1 為 COM8，兩者狀態 OK，未見 HotSync 程序。供電及裝置清單無法判定實際接線或埠是否可用。未開埠、未同步。下一步確認另一個序列埠有無接其他設備，避免干擾，再依掌機送出的 Serial 訊號辨認端點。六格仍為 `UNVERIFIED`。
 
 2026-12-20，增量前 `d44d49f`，同分支及三項未追蹤檔案，僅更新本檔。使用者確認另一個 DB9 空置。Windows Python 3.14.3、pySerial 3.5 同時開啟 COM3、COM8（9600 8N1），待機控制線無法區分。被動接收上限 180 秒，使用者按一次 HotSync。COM3 收到 0 bytes，COM8 收到 146 bytes。00:27:50 辨認 CMP WakeUp 後關閉兩埠，退出 0。僅在本機 `target/m7-vfs/m515-rx-s5jeqrzk/` 留存 `result.txt` 和 `COM8-wake.bin`。
 
 端點辨認 PASS。26 bytes 喚醒框的 SLP 標頭校驗及 CRC-16 複核通過，交易編號 0xff，CMP 1.3 宣告 230400 baud。主機未回送資料或協商速率，後續原版基準仍從 9600 baud 開始。未執行 DLP，尚無 VFSFileRead 分段或交易編號恢復證據。未讀寫卡片或私人資料庫，六格仍為 `UNVERIFIED`。下一步確認專用卡、讀卡機及允許新建的路徑。
 
-### m515 測試卡
+### m130 測試卡
 
 2026-12-20，增量前 `bbb8174`，同分支及三項未追蹤檔案，僅更新本檔。使用者提供 SanDisk 16 MB 標準 SD 卡，回報空白且備有讀卡機。插卡前 `Get-Disk` 未列出裝置，改以 `Get-CimInstance Win32_DiskDrive` 確認 4 顆磁碟（編號 0 至 3），`Win32_LogicalDisk` 列出 C、D、F、G、H、I，無 16 MB 裝置。待插卡後以新增裝置、容量及磁碟區對應核實，檢查是否空白並確認專用範圍後才可建立合成檔。尚未寫卡，六格仍為 `UNVERIFIED`。
 
@@ -110,11 +110,20 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 
 **阻礙：卡片已有檔案。** 唯讀檢查目錄項目時發現 PALM 下既有子目錄內有 1 個檔案，依實機交接停止。未開啟該檔、未寫卡、未格式化、未變更標籤，未啟動同步。待使用者備妥空白專用卡，再從裝置對應及空白檢查重做，不沿用本次磁碟編號或代號。六格實機仍為 `UNVERIFIED`，留在 Phase 04。
 
-#### 2026-12-20　m515 合成卡準備與首次讀回
+#### 2026-12-20　m130 合成卡準備與首次讀回
 
 增量前 `codex/m7-vfs` 為 `59e39a9`，三項未追蹤檔案不變，僅提交本檔。回報既有檔案後，使用者再次確認這張卡可供測試。沿用已同意的四項新增範圍，使用這張非空白專用卡，保留既有目錄及檔案。不讀取既有檔案內容，不格式化，不更改空白磁碟標籤。M7CARD 是合成規格範例，實機卡名待查。
 
 - Windows Python 3.14.3 先在本機 `target/m7-vfs/m515-sd-bm78d71y/PALM/` 依上列規格建立來源。拋棄式副本測試確認同名 sample.bin 會阻止複製且保留原內容，正常複製及逐檔比對通過。
 - 重新核對 SD/MMC 讀卡機、磁碟 6、分割區 0、K:、FAT12、磁碟區識別與容量。確認路徑無重導、四項均不存在後，以排他新建模式逐檔複製。PALM 下原有 Launcher、programs，新增 EMPTY、PAGES、zero.bin、sample.bin。
 - 初次讀回 PASS。Python 逐檔比較位元組、長度及 SHA-256，PowerShell 另核對目錄及兩檔摘要。EMPTY 為空，PAGES 恰有 F0000.TXT 至 F1535.TXT 各一次且均為 0 bytes。zero.bin 0 bytes、sample.bin 131073 bytes，摘要均符合上列規格。共 1538 個合成檔，本機 `source.json`、`card-initial.json` 清單的 SHA-256 均為 `2ed95ae9f647e06d1ad5dd92cbc5452bb1f006b948ec4d6f12ec745cdf822ac4`，僅涵蓋新增檔案。
-- 以 Windows Shell 退出 K:。初查仍有磁碟區記錄，複查 K: 及讀卡機各槽位均已離線。下一步插入 m515，核對 Card Info。初次掛卡後仍須記錄系統新增項目與測試前清單。尚未執行原版實機 VFS 命令，六格仍為 `UNVERIFIED`。
+- 以 Windows Shell 退出 K:。初查仍有磁碟區記錄，複查 K: 及讀卡機各槽位均已離線。下一步插入 m130，核對 Card Info。初次掛卡後仍須記錄系統新增項目與測試前清單。尚未執行原版實機 VFS 命令，六格仍為 `UNVERIFIED`。
+
+### m130 機型更正及首次掛卡
+
+2026-12-20，修訂前 `codex/m7-vfs` 為 `978e57643143eec4719645f6931051e23039efd5`。保留未追蹤的 `.codex-attachments/`、`AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md`。修訂範圍為 `doc/milestone/m7-vfs.md` 及 `doc/task/m7-vfs.md`。
+
+- 照片機身標示 m130，使用者確認掌機版本、COM8 喚醒測試及照片均為同一台，核准以 m130／4.1.2 取代 m515 兩格，繼續 Phase 04。先前證據路徑中的 m515 前綴保留，未測過 m515。六格及驗收條件不變。
+- Card Info 顯示 Card、Secure Digital Card、SanDisk SD016，總計 14.0 MB、可用 13.6 MB、已用 368.0 KB。寫卡後主機紀錄為 (14696448 − 14319616) / 1024 = 368 KiB，已用量相符。畫面名稱尚未經原版 VFS 磁碟區列舉核實。照片與裝置識別資訊僅留本機。
+- 規劃檢查通過。`harness-validator --stage planning` 核對兩份 Markdown 提案及一份計畫，無發現。`git diff --check` 通過。
+- 下一步由使用者安全取卡放回讀卡機，重新核對裝置，唯讀記錄第一次掛卡後的變化及合成檔 SHA-256。尚未進行實機 VFS 列舉或取回，六格均為 `UNVERIFIED`。

@@ -2,7 +2,9 @@
 
 ## 核准關卡
 
-**使用者已核准改以實機為主、模擬器做回歸，先測 m515 和 Tungsten C。** 本次從 `31afb98` 更新第二批計畫與[交接及操作清單](../task/m7-vfs.md#實機交接)。保留六格正向測試。第三台、傳輸方式及其兩格待確認，不影響前兩台建立基準。以下矩陣取代先前的模擬器正向矩陣。
+**2026-12-20 使用者核准以 Palm m130／Palm OS 4.1.2 取代 m515 的 Windows、Linux 兩格。** 照片及使用者確認先前的掌機為 m130。從 `978e576` 修訂第一列機型，保留 RS-232、SD、六格正向測試、模擬器回歸及原驗收條件。
+
+**使用者已核准改以實機為主、模擬器做回歸，先測 Serial 和 Tungsten C NetSync。** 當時從 `31afb98` 更新第二批計畫與[交接及操作清單](../task/m7-vfs.md#實機交接)。保留六格正向測試。第三台、傳輸方式及其兩格待確認，不影響前兩台建立基準。以下矩陣取代先前的模擬器正向矩陣。
 
 **2026-12-18 使用者已核准計畫 `9c2ee2d`，開發自下一個 session 開始。** 見[交接與進度紀錄](../task/m7-vfs.md)。[首批](m7.md) 已驗收並合併（PR #20）。本批接續[首批紀錄](../task/m7.md)的 Phase 03。規劃基準為 `333389d85e637a6b7dd8c078ab840d9a7b0f43d1`，分支為 `codex/m7-vfs`。規劃只新增 `doc/milestone/m7-vfs.md`。既有未追蹤的 `.codegraph/`、`AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md` 保留。
 
@@ -46,11 +48,11 @@ pilot-link fetch --port COM13 -D /M7CARD/PALM --name sample.bin --output ./m7-co
 
 **單元與回歸。** 用合成回覆測試空頁、跨頁、重複游標、截斷、分段、零進展、逾時及關閉順序。測試重名卡、路徑穿越、既有輸出、連結、失敗標記、參數衝突和未帶 `-D` 的 RAM 行為。核對請求序列只使用唯讀卡操作。先跑聚焦測試，再於 Windows GNU 與 Debian 13.8 WSL2（PilotLinkM1）各跑 `cargo test`、`cargo build --verbose`、`cargo build --release --bin pilot-link`。PR 的 Ubuntu CI 依 rust.yml 執行 `cargo build --verbose` 與 `cargo test --verbose`。
 
-**實機整合與使用者流程。** 先跑 m515 Serial，再跑 Tungsten C Wi-Fi NetSync。記錄實際 OS 版本、卡名及容量、配件、平台、連線與結果。示例 COM13 與回環位址不可直接當成實機端點。
+**實機整合與使用者流程。** 先跑 m130 Serial，再跑 Tungsten C Wi-Fi NetSync。記錄實際 OS 版本、卡名及容量、配件、平台、連線與結果。示例 COM13 與回環位址不可直接當成實機端點。
 
 | 順序與機型 | 卡片與傳輸 | Windows GNU | Debian WSL2（PilotLinkM1） |
 |---|---|---|---|
-| 1　Palm m515／預期 OS 4.1 | SD、RS-232 HotSync | 實體 COM 埠 | 已確認能存取的實體序列裝置 |
+| 1　Palm m130／Palm OS 4.1.2 | SD、RS-232 HotSync | 實體 COM 埠 | 已確認能存取的實體序列裝置 |
 | 2　Palm Tungsten C／預期 OS 5.x | SD、Wi-Fi NetSync | 測試網卡 IPv4 | 實機可達的 Linux 監聽端點 |
 | 3　Sony CLIÉ PEG-SJ30 候選／待確認 | Memory Stick、既有傳輸待確認 | 保留一格 | 保留一格 |
 
