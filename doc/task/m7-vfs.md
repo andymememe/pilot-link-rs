@@ -2,7 +2,7 @@
 
 ## 實機交接
 
-**Phase 04　m130 原版 `sample.bin` 取回失敗。** [實機與離線重播](#m130-原版取檔失敗與離線重播)確認原版 0.12.5 拒收完整長標頭資料框。COM8 已釋放。原版失敗與後續診斷須分開記錄。
+**Phase 04　m130 原版 `sample.bin` 取回失敗。** 已核准本機隔離副本與替代基準，待重播及實機驗證。保留[原版失敗證據](#m130-原版取檔失敗與離線重播)。
 
 **先前交接紀錄（機型已更正）。** 使用者已核准實機優先、模擬器回歸，依[更新後的第二批計畫](../milestone/m7-vfs.md)執行。以下歷史紀錄保留作對照。分支 `codex/m7-vfs`，更新前 `31afb98dc5b766e418f4633c3624fc564306bf53`，僅改 `doc/milestone/m7-vfs.md`、`doc/task/m7-vfs.md`。原有四項未追蹤內容不動。沒有進行中的程序，六格實機均為 `UNVERIFIED`。第三台候選 SJ30 待確認，暫不用準備。兩份 Markdown 的 harness-validator planning 提案檢查及 `git diff --check` 均通過。
 
@@ -159,3 +159,9 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 - 根因定位：原版 libpisock/padp.c 的 padp_rx 首段及續段都先用 4 + 1024 呼叫下一層。libpisock/slp.c 的 slp_rx 讀完標頭，若長度超限即回 PI_ERR_PROT_BADPACKET。實機為 6 + 1024 = 1030。另見 padp_rx 累加資料時固定減 4，與實際長標頭不同。未修改原版或 Rust。
 - 單變因對照：Python 建立獨立 PTY，原版開啟 SLP 錯誤紀錄，重播 trace 至 0x47 回覆確認，逐次核對主機輸出。只改首段資料長度並重算長度與校驗。先送 10 bytes SLP 標頭，觀察 250 ms。原樣 1030 及對照 1029 均立刻送交易 0x13 的關檔命令，slp.log 記錄 `SLP RX Packet size exceed buffer`（`replay-1030-0pr_vg6z`、`replay-1029-h331njr3`）。1028 等到資料送完才回 0x12 的 ACK，無該錯誤（`replay-1028-vd96bhl5`）。各次取得辨識結果後即停止離線程序。
 - 原核准例外只涵蓋列舉崩潰。已提出隔離診斷副本及比對基準方案，保留原版失敗。實機完整取檔、空檔、重連與來源複核待驗證。六格仍為 `UNVERIFIED`。
+
+### m130 長標頭取檔例外核准
+
+2026-12-20，修訂前 `fedfe6ab816406698621b987e8f11baffaa730bb`，分支 `codex/m7-vfs`。保留未追蹤的 `.codex-attachments/`、`AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md`。修訂 `doc/milestone/m7-vfs.md` 與 `doc/task/m7-vfs.md`。使用者核准只在隔離副本修正 PADP 長標頭長度計算，m130 Serial 的 sample.bin 以副本完整取回、實機封包與來源 SHA-256 作為替代基準。原版失敗照錄，其他案例、六格及 Rust 要求不變。先比較原版與副本對相同 PTY 封包的反應，再做實機檢查。
+
+規劃檢查通過。harness-validator planning 核對兩份 Markdown 提案及一份計畫，無發現。git diff --check 通過。
