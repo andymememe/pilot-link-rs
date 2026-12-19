@@ -2,7 +2,42 @@
 
 ## 實機交接
 
-**Phase 04　[暫跳過 Tungsten C Wi-Fi NetSync 實機測試](#tungsten-c-無線網路硬體限制)。** m130／4.1.2 已取得 Linux 原版列舉、空檔、核准的二進位檔替代基準、[重連及來源複核](#m130-重連及來源複核)證據。原版 sample.bin 仍為 FAIL。六格尚未驗證完成，未進入 Phase 05。
+**2026-12-20　M7 第二批停在 Phase 04。下一步先離線核對 Serial、NetSync 的短讀證據及現有 Rust 工作階段能否承接。** m130 的 Linux 參考流程已完成，無須先接掌機。六格整體驗證仍為 `UNVERIFIED`，未開始 Phase 05、06。
+
+### 接手時先確認
+
+1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次交接編輯前本機及 origin 均為 `4f00240ee3112ef81f8677938be1a3a8d34b1ac0`。本次僅更新 `doc/task/m7-vfs.md`，交接提交後以實際 HEAD 為準。
+2. 保留未追蹤的 `.codex-attachments/`、`AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md`，以及已忽略的 `graphify-out/`、`target/`。照片、ROM、快照、私人資料、封包和本機實驗副本不提交。交接時已確認沒有進行中的 Windows 轉送或 WSL pilot-xfer 程序，COM8 已釋放，SD 卡已從 Windows 安全退出。
+3. 先用下列命令複核既有證據。大型紀錄與封包用 Context Mode 分析。跨模組分析依 AGENTS.md 使用 Graphify，優先重用本機圖譜，再對照原始碼。每個可驗證增量更新本檔並提交推送。未經核准不改傳輸架構、矩陣或驗收條件。
+
+### 剩餘工作與通過條件
+
+| 項目 | 已有證據 | 接手後要確認的事項 |
+|---|---|---|
+| Palm m130／OS 4.1.2，RS-232＋SD | Debian 13.8 WSL2 PilotLinkM1 經 Windows COM8 原樣轉送，卡根與 PALM、兩種取檔、重連、來源複核均有證據。Windows 曾被動接收有效 CMP WakeUp。 | 核對 Windows 原生端仍缺的獨立連線證據。相同機型、OS、傳輸、卡內容可引用 Linux 的原版基準，註明來源。不可把轉送當成 Windows 原生 VFS 驗證。 |
+| Tungsten C，Wi-Fi NetSync＋SD | [使用者指示暫跳過](#tungsten-c-無線網路硬體限制)。現有 AP 不支援所需的舊式 Wi-Fi 與加密。 | 兩格保留 `UNVERIFIED`。目前不要求架設 AP、降低網路安全或重測。 |
+| 第三台實機 | Sony CLIÉ PEG-SJ30 僅為候選，兩格保留。 | 確認機型、OS、Memory Stick、可用傳輸及兩平台連線。選定前先確認方案。暫停 S320 Serial、Treo 650 替代排查。 |
+
+**先補可離線判讀的缺口。** m130 最後請求 1 byte、收到 1 byte，不能證明短讀。核對 Serial 在回傳量少於請求量時的行為。[Sony T615C NetSync 模擬器](#phase-04-sony-netsync-取檔與矩陣阻礙2026-12-19) 的 `target/m7-vfs/p04/snet/trace` 有正常分段。`target/m7-vfs/p04/sshort/trace` 請求 2 bytes、DLP 回 1、NET 宣告 2，未讀到該框內容。先判斷既有證據能支持的結論，再決定是否需要單變因對照。對照 Rust 工作階段如何處理 DLP 回覆後的資料、長度、逾時及下一交易編號，記錄可沿用處與限制。尚未核准更改架構。
+
+**進入 Phase 05 的門檻。** 依[核准計畫](../milestone/m7-vfs.md#實作計畫)，每格須有可重現基準，兩平台分別證實可連線，兩種傳輸的可行性須有證據。暫跳過 Wi-Fi 不等於移除兩格，模擬器回歸也不抵實機格數。條件不足時留在 Phase 04，提出證據與調整方案再等待確認。Rust CLI 實作、完整發行版矩陣與里程碑驗收屬後續階段。
+
+### 本機證據與重跑方式
+
+從倉庫根目錄以 PowerShell 執行以下唯讀檢查。交接時退出 0，確認二進位檔重組、空檔及重連。這個命令只讀本機證據，不啟動 HotSync。
+
+```powershell
+wsl.exe -d PilotLinkM1 --exec bash -lc 'cd target/m7-vfs/m130-serial-jjs8ig01 && python3 -B check-m130.py'
+```
+
+- **原版與替代基準分開。** [原版 0.12.5](#m130-原版取檔失敗與離線重播) 在 `run-fd15l5u4` 退出 0 但只產生空檔，1030 bytes 超過其 1028 bytes 接收上限。僅 m130 Serial 的 sample.bin 核准使用[隔離副本](#m130-實機二進位檔替代基準)。`diag-rmh41ndy` 取回 131073 bytes，來源、檔案及封包重組一致。交易 0x12、0x13、0x14 分別讀 65536、65536、1 byte，0x15 關檔成功。空檔及重連仍用原版。已知原版空目錄及跨頁列舉崩潰依合成清單與封包比對，無須在收藏機重現。Rust 仍須完整列舉 1536 筆，不能截斷、漏列或重複。
+- **工具位置。** 上述目錄有原版轉送腳本 `baseline.py`、僅限 sample.bin 的 `diagnostic.py` 和 `padp.patch`。交接時 WSL 內原版 `/tmp/pilot-link-c.rVUbWk/source/src/pilot-xfer` 與副本 `/tmp/m130-padp-jZscHg/source/src/pilot-xfer` 均存在。下次使用前重新核對，勿假設 /tmp 持久。勿直接執行舊的 `target/m3-wsl-com.py`，其命令會列舉 RAM。
+- **專用卡。** SanDisk 16 MB SD，FAT12，空白標籤，原版用 `/card1`。已建好合成資料，不重建、不更改標籤。舊證據目錄 `m515-sd-bm78d71y`、`m515-rx-s5jeqrzk` 實際屬於 m130。[同步前後清單](#m130-重連及來源複核) 在 `target/m7-vfs/m130-presync-lxzw9fmn/`、`target/m7-vfs/m130-postsync-9ydhfgnu/`。交接時重核 tree.json 相同、files.json 摘要一致。既有非測試檔僅查中繼資料。
+- **實機操作。** 主機命令及分析由接手者負責。接線、插卡、掌機設定及按 HotSync 由使用者操作，每次只給一個步驟並等回覆。測試前重核裝置，不假設仍是 COM8 或 K:。只在主機命令確實等待時請使用者按一次。不得操作私人資料庫、重設、格式化、覆寫或同步中拔卡。硬體操作前先檢查是否真的需要新證據。
+
+## 舊版實機準備清單（歷史紀錄）
+
+以下至「2026-12-18 開發前交接」前為早期準備流程。現有測試卡已備妥，Tungsten C 暫停，接手以最上方的「實機交接」為準。
 
 **先前交接紀錄（機型已更正）。** 使用者已核准實機優先、模擬器回歸，依[更新後的第二批計畫](../milestone/m7-vfs.md)執行。以下歷史紀錄保留作對照。分支 `codex/m7-vfs`，更新前 `31afb98dc5b766e418f4633c3624fc564306bf53`，僅改 `doc/milestone/m7-vfs.md`、`doc/task/m7-vfs.md`。原有四項未追蹤內容不動。沒有進行中的程序，六格實機均為 `UNVERIFIED`。第三台候選 SJ30 待確認，暫不用準備。兩份 Markdown 的 harness-validator planning 提案檢查及 `git diff --check` 均通過。
 
