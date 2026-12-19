@@ -2,7 +2,7 @@
 
 ## 實機交接
 
-**Phase 04　m130 的隔離副本通過長標頭離線重播。** 原版失敗結果保留。實機取回、重連及來源複核仍待驗證。
+**Phase 04　m130 實機 sample.bin 的[隔離副本替代基準](#m130-實機二進位檔替代基準)與原版空檔取回均通過。** 原版 sample.bin 取回失敗保留。仍須驗證重連及來源完整性。
 
 **先前交接紀錄（機型已更正）。** 使用者已核准實機優先、模擬器回歸，依[更新後的第二批計畫](../milestone/m7-vfs.md)執行。以下歷史紀錄保留作對照。分支 `codex/m7-vfs`，更新前 `31afb98dc5b766e418f4633c3624fc564306bf53`，僅改 `doc/milestone/m7-vfs.md`、`doc/task/m7-vfs.md`。原有四項未追蹤內容不動。沒有進行中的程序，六格實機均為 `UNVERIFIED`。第三台候選 SJ30 待確認，暫不用準備。兩份 Markdown 的 harness-validator planning 提案檢查及 `git diff --check` 均通過。
 
@@ -172,3 +172,15 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 
 - 只修改副本 libpisock/padp.c 的 padp_rx：首次及續段依最長 6 bytes 標頭預留接收長度，扣除實際 4 或 6 bytes 標頭。`make -C libpisock libpisock.la` 通過。副本啟動腳本指向副本函式庫，以 LD_DEBUG=libs 核實載入 `/tmp/m130-padp-jZscHg/source/libpisock/.libs/libpisock.so.9`。本機 `target/m7-vfs/m130-serial-jjs8ig01/` 保留 padp.patch 與限於 sample.bin 的 diagnostic.py。
 - 離線對照 PASS。用同一份 run-fd15l5u4 實機資料從頭重播到原樣 1030 bytes 的首段，副本等到完整框後才回交易 0x12 的 ACK，沒有超限錯誤。另合成其餘 63 段，逐段遞增 1024 bytes 位移；64 個 ACK 均核對通過，產物前 65536 bytes 與來源相同，下一個 0x47 交易為 0x13。見 `corrected-1030-4ihx2kps`。此處停止離線程序，未將合成續段列為實機證據。使用者回報前次實機有錯誤提示，文字待確認。
+
+### m130 實機二進位檔替代基準
+
+2026-12-20，增量前 `5ad2a34`，同分支及四項未追蹤內容，僅提交本檔。m130／4.1.2、SD、COM8 原樣轉送、9600 baud、Debian 13.8 PilotLinkM1。執行 `wsl -d PilotLinkM1 --exec python3 -B target/m7-vfs/m130-serial-jjs8ig01/diagnostic.py -D /card1/PALM -f sample.bin`，使用已核准的 0.12.5 隔離副本與 serial:/dev/pts/1。本機證據 `target/m7-vfs/m130-serial-jjs8ig01/diag-rmh41ndy/`。
+
+- 隔離副本退出 0，替代基準 PASS。sample.bin、從雙向 trace 重組的檔案、原合成來源及產生公式逐位元組相同，131073 bytes，SHA-256 `59143c73fbc669c18bdeb36c7cfa13888c03a2d935b18d939c628692360c16ff`。原版 run-fd15l5u4 仍為 FAIL。
+- 每個 VFSFileRead（0x47）先回 0xc7 及讀取長度，再以相同交易編號傳送獨立 PADP 資料。0x12、0x13 各 65536 bytes，各 64 段、每段 1024 bytes。首段旗標 0x90，長度 65536；續段以位移定位，尾段旗標 0x50，位移 64512。0x14 讀最後 1 byte，單段 0xd0。三次讀完後 0x15 關檔成功，EndOfSync 使用 0x01 並成功。
+- CMP 前一個 type 3 前導框 CRC 不符。從 CMP 起 SLP 標頭與 CRC 通過，雙向 144、15 個資料框和對向 ACK 的交易編號、旗標與長度或位移逐一相符。此項不代表 Windows 原生或 Rust 已驗證，六格仍為 `UNVERIFIED`。
+
+### m130 原版空檔
+
+同一增量以未修改的原版 0.12.5 執行 `baseline.py -D /card1/PALM -f zero.bin`，`run-c7on__rs` 退出 0。實際產出 zero.bin 0 bytes，SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`，與來源相符。0x5c 回報 0，沒有送出 0x47，關檔及 EndOfSync 成功。CMP 前一個 type 3 前導框 CRC 不符，CMP 起雙向各 12 個資料框及 ACK 核對通過。空檔取回 PASS。
