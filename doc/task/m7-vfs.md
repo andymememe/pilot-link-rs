@@ -2,7 +2,7 @@
 
 ## 實機交接
 
-**Phase 04　m130（Palm OS 4.1.2，COM8）[原版已列出卡根及 PALM](#m130-原版磁碟區與目錄)。** 空白標籤用 `/card1` 定位。接續原版取檔、重連及來源複核。
+**Phase 04　m130（Palm OS 4.1.2，COM8）[原版已列出卡根及 PALM](#m130-原版磁碟區與目錄)。** [sample.bin 取檔等待已結束](#m130-取檔等待)，沒有程序占用 COM8 進行測試。先確認掌機狀態，再啟動新的取檔工作階段。
 
 **先前交接紀錄（機型已更正）。** 使用者已核准實機優先、模擬器回歸，依[更新後的第二批計畫](../milestone/m7-vfs.md)執行。以下歷史紀錄保留作對照。分支 `codex/m7-vfs`，更新前 `31afb98dc5b766e418f4633c3624fc564306bf53`，僅改 `doc/milestone/m7-vfs.md`、`doc/task/m7-vfs.md`。原有四項未追蹤內容不動。沒有進行中的程序，六格實機均為 `UNVERIFIED`。第三台候選 SJ30 待確認，暫不用準備。兩份 Markdown 的 harness-validator planning 提案檢查及 `git diff --check` 均通過。
 
@@ -143,3 +143,9 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 - `run-4b51opw2`，`-D / -l` 退出 0。ReadSysInfo 版本 0x04123000。0x55 回一個磁碟區 0x0003，0x56 回覆中的 slotRefNum 為 1，0x57 回空標籤。原版直接列卡根 PALM、Audio、System Volume Information，未印出卡名。依 findVFSPath 的 card 加插槽編號規則改用 /card1。
 - `run-_wqigh0r`，`-D /card1/PALM -l` 退出 0。列出 Launcher、programs、EMPTY、PAGES、ZERO.BIN、SAMPLE.BIN，與來源比對僅兩個檔名大小寫不同。長度 0 和 131073 正確。原版唯讀開啟各項查詢屬性，未列舉 programs 內部。CMP 前一個 SLP type 3 前導框 CRC 不符（收到 98e4，計算 9864），原因未定。
 - 兩次 CMP 均選 9600，從 CMP 起 SLP 標頭及 CRC 通過。各有 23、35 對 DLP 請求及回覆，PADP 使用 6 bytes 長標頭，交易編號逐對相符，EndOfSync 均回 af 00 00 00。0x51 首次回游標 ffffffff 和 3、6 筆，再次回 0 筆。0x5c 查目錄大小各 3、4 次回 0x2a12，原版仍印出 32765、32767，不採用為目錄大小。尚待取檔及重連，六格仍為 `UNVERIFIED`。
+
+### m130 取檔等待
+
+2026-12-20，增量前 `2e339e1`，同分支及四項未追蹤內容，僅提交本檔。上節腳本使用 `-D /card1/PALM -f sample.bin`，目錄 `run-1p5hmj09`。等候超過三分鐘仍未記錄到任何雙向位元組。原先 360 秒共用期限所餘時間可能不足，確認程序目錄與命令及 trace 只有命令列後，主機以 SIGTERM 結束等待（原版子程序 -15、外層 241）。result.log 為空，沒有取回檔案。已確認轉送程序結束。未進入 CMP 或 VFSFileRead，無法判斷取檔結果或未收到訊號的原因。
+
+本機 baseline.py 改為等候 180 秒，首次收到 Palm 資料時另給 360 秒，不再延長。Python 語法及模擬時鐘斷言通過，尚未實測新計時。先確認掌機狀態，下一次用新目錄啟動相同命令，再請使用者按鍵。保留兩次列舉證據，兩種取檔、取檔後重連、來源複核仍待驗證。六格均為 `UNVERIFIED`。
