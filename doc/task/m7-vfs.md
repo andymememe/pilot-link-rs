@@ -2,7 +2,7 @@
 
 ## 實機交接
 
-**Phase 04　m130 原版 `sample.bin` 取回失敗。** 已核准本機隔離副本與替代基準，待重播及實機驗證。保留[原版失敗證據](#m130-原版取檔失敗與離線重播)。
+**Phase 04　m130 的隔離副本通過長標頭離線重播。** 原版失敗結果保留。實機取回、重連及來源複核仍待驗證。
 
 **先前交接紀錄（機型已更正）。** 使用者已核准實機優先、模擬器回歸，依[更新後的第二批計畫](../milestone/m7-vfs.md)執行。以下歷史紀錄保留作對照。分支 `codex/m7-vfs`，更新前 `31afb98dc5b766e418f4633c3624fc564306bf53`，僅改 `doc/milestone/m7-vfs.md`、`doc/task/m7-vfs.md`。原有四項未追蹤內容不動。沒有進行中的程序，六格實機均為 `UNVERIFIED`。第三台候選 SJ30 待確認，暫不用準備。兩份 Markdown 的 harness-validator planning 提案檢查及 `git diff --check` 均通過。
 
@@ -165,3 +165,10 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 2026-12-20，修訂前 `fedfe6ab816406698621b987e8f11baffaa730bb`，分支 `codex/m7-vfs`。保留未追蹤的 `.codex-attachments/`、`AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md`。修訂 `doc/milestone/m7-vfs.md` 與 `doc/task/m7-vfs.md`。使用者核准只在隔離副本修正 PADP 長標頭長度計算，m130 Serial 的 sample.bin 以副本完整取回、實機封包與來源 SHA-256 作為替代基準。原版失敗照錄，其他案例、六格及 Rust 要求不變。先比較原版與副本對相同 PTY 封包的反應，再做實機檢查。
 
 規劃檢查通過。harness-validator planning 核對兩份 Markdown 提案及一份計畫，無發現。git diff --check 通過。
+
+### m130 隔離副本與重播對照
+
+2026-12-20，增量前 `50d6a26`，同分支及四項未追蹤內容，僅提交本檔。依核准在 Debian PilotLinkM1 的新目錄 `/tmp/m130-padp-jZscHg/source` 使用原版建置樹副本，保留原版工具。原版 padp.c、libpisock 及 pilot-xfer 執行檔的 SHA-256 前後一致。
+
+- 只修改副本 libpisock/padp.c 的 padp_rx：首次及續段依最長 6 bytes 標頭預留接收長度，扣除實際 4 或 6 bytes 標頭。`make -C libpisock libpisock.la` 通過。副本啟動腳本指向副本函式庫，以 LD_DEBUG=libs 核實載入 `/tmp/m130-padp-jZscHg/source/libpisock/.libs/libpisock.so.9`。本機 `target/m7-vfs/m130-serial-jjs8ig01/` 保留 padp.patch 與限於 sample.bin 的 diagnostic.py。
+- 離線對照 PASS。用同一份 run-fd15l5u4 實機資料從頭重播到原樣 1030 bytes 的首段，副本等到完整框後才回交易 0x12 的 ACK，沒有超限錯誤。另合成其餘 63 段，逐段遞增 1024 bytes 位移；64 個 ACK 均核對通過，產物前 65536 bytes 與來源相同，下一個 0x47 交易為 0x13。見 `corrected-1030-4ihx2kps`。此處停止離線程序，未將合成續段列為實機證據。使用者回報前次實機有錯誤提示，文字待確認。
