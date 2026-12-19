@@ -2,7 +2,7 @@
 
 ## 實機交接
 
-**m515（Palm OS 4.1.2）已透過 DB9 底座在 COM8 送出有效的 CMP WakeUp。** 見[主機端預檢](#m515-主機端預檢)及[掌機狀態](#m515-掌機狀態)。下一步確認專用空白 SD 卡及可寫入範圍。尚未建立 DLP 工作階段。以下保留交接起點。
+**m515（Palm OS 4.1.2）已透過 DB9 底座在 COM8 送出有效的 CMP WakeUp。** 見[主機端預檢](#m515-主機端預檢)及[掌機狀態](#m515-掌機狀態)。下一步以讀卡機核對 [SanDisk 16 MB SD 卡](#m515-測試卡)及確認可寫入範圍。尚未建立 DLP 工作階段。以下保留交接起點。
 
 **Phase 04 等待實機，從 m515 開始。** 使用者已核准實機優先、模擬器回歸，依[更新後的第二批計畫](../milestone/m7-vfs.md)執行。以下歷史紀錄保留作對照。分支 `codex/m7-vfs`，更新前 `31afb98dc5b766e418f4633c3624fc564306bf53`，僅改 `doc/milestone/m7-vfs.md`、`doc/task/m7-vfs.md`。原有四項未追蹤內容不動。沒有進行中的程序，六格實機均為 `UNVERIFIED`。第三台候選 SJ30 待確認，暫不用準備。兩份 Markdown 的 harness-validator planning 提案檢查及 `git diff --check` 均通過。
 
@@ -101,3 +101,7 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 2026-12-20，增量前 `d44d49f`，同分支及三項未追蹤檔案，僅更新本檔。使用者確認另一個 DB9 空置。Windows Python 3.14.3、pySerial 3.5 同時開啟 COM3、COM8（9600 8N1），待機控制線無法區分。被動接收上限 180 秒，使用者按一次 HotSync。COM3 收到 0 bytes，COM8 收到 146 bytes。00:27:50 辨認 CMP WakeUp 後關閉兩埠，退出 0。僅在本機 `target/m7-vfs/m515-rx-s5jeqrzk/` 留存 `result.txt` 和 `COM8-wake.bin`。
 
 端點辨認 PASS。26 bytes 喚醒框的 SLP 標頭校驗及 CRC-16 複核通過，交易編號 0xff，CMP 1.3 宣告 230400 baud。主機未回送資料或協商速率，後續原版基準仍從 9600 baud 開始。未執行 DLP，尚無 VFSFileRead 分段或交易編號恢復證據。未讀寫卡片或私人資料庫，六格仍為 `UNVERIFIED`。下一步確認專用卡、讀卡機及允許新建的路徑。
+
+### m515 測試卡
+
+2026-12-20，增量前 `bbb8174`，同分支及三項未追蹤檔案，僅更新本檔。使用者提供 SanDisk 16 MB 標準 SD 卡，回報空白且備有讀卡機。插卡前 `Get-Disk` 未列出裝置，改以 `Get-CimInstance Win32_DiskDrive` 確認 4 顆磁碟（編號 0 至 3），`Win32_LogicalDisk` 列出 C、D、F、G、H、I，無 16 MB 裝置。待插卡後以新增裝置、容量及磁碟區對應核實，檢查是否空白並確認專用範圍後才可建立合成檔。尚未寫卡，六格仍為 `UNVERIFIED`。
