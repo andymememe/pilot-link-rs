@@ -2,7 +2,7 @@
 
 ## 實機交接
 
-**Phase 04　m130 實機 sample.bin 的[隔離副本替代基準](#m130-實機二進位檔替代基準)與原版空檔取回均通過。** 原版 sample.bin 取回失敗保留。仍須驗證重連及來源完整性。
+**Phase 04　m130／4.1.2 實機的 Linux 原版列舉、空檔、核准的二進位檔替代基準、[重連及來源複核](#m130-重連及來源複核)均已取得證據。** 原版 sample.bin 仍為 FAIL。SD 已退出、COM8 已關閉。尚未完成兩平台與六格驗證，未進入 Phase 05。
 
 **先前交接紀錄（機型已更正）。** 使用者已核准實機優先、模擬器回歸，依[更新後的第二批計畫](../milestone/m7-vfs.md)執行。以下歷史紀錄保留作對照。分支 `codex/m7-vfs`，更新前 `31afb98dc5b766e418f4633c3624fc564306bf53`，僅改 `doc/milestone/m7-vfs.md`、`doc/task/m7-vfs.md`。原有四項未追蹤內容不動。沒有進行中的程序，六格實機均為 `UNVERIFIED`。第三台候選 SJ30 待確認，暫不用準備。兩份 Markdown 的 harness-validator planning 提案檢查及 `git diff --check` 均通過。
 
@@ -184,3 +184,12 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 ### m130 原版空檔
 
 同一增量以未修改的原版 0.12.5 執行 `baseline.py -D /card1/PALM -f zero.bin`，`run-c7on__rs` 退出 0。實際產出 zero.bin 0 bytes，SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`，與來源相符。0x5c 回報 0，沒有送出 0x47，關檔及 EndOfSync 成功。CMP 前一個 type 3 前導框 CRC 不符，CMP 起雙向各 12 個資料框及 ACK 核對通過。空檔取回 PASS。
+
+### m130 重連及來源複核
+
+2026-12-20，增量前 `94c68ec`，分支 `codex/m7-vfs`，四項未追蹤內容保持原狀，僅提交本檔。
+
+- **重連 PASS。** 取檔後重新執行原版 `baseline.py -D /card1/PALM -l`，本機 `target/m7-vfs/m130-serial-jjs8ig01/run-n9_0x4gc/` 退出 0。35 對 DLP 交易相符，兩筆 0x51 回覆與取檔前 run-_wqigh0r 逐位元組一致（6 筆、0 筆）。4 次查目錄大小同樣回 0x2a12。CMP 前一個 type 3 前導框 CRC 不符，從 CMP 起雙向各 36 個資料框及 ACK 通過，EndOfSync 成功。轉送已結束。
+- 在上述本機證據父目錄以 WSL2 執行 `python3 -B check-m130.py` 複核兩次清單、替代取檔重組與原版空檔。彙整腳本首次缺少 hashlib 匯入，補上後退出 0，見 check-m130-final.log。原始封包、照片與檔案均未提交。
+- **合成來源複核 PASS。** 使用者重新插入讀卡機。Windows 唯讀核對裝置與磁碟區，K: 可用量仍為 14319616 bytes。比對 `target/m7-vfs/m130-presync-lxzw9fmn/` 與 `target/m7-vfs/m130-postsync-9ydhfgnu/`，tree.json、files.json 各自前後逐位元組相同。卡根及 PALM 無增減，EMPTY 空白，PAGES 1536 個檔名完整且唯一。全部 1538 個合成檔內容、長度與 SHA-256 未變。再與 diag-rmh41ndy 的 sample.bin 和 run-c7on__rs 的 zero.bin 逐位元組比對一致。既有非測試檔僅比對路徑摘要、大小、時間和屬性，未讀內容；略過系統目錄。已安全退出，讀卡機空槽保留代號。
+- 以上為 Debian WSL2 經 Windows COM8 的參考流程，不能代替 Windows 原生 VFS 或 Rust 測試。未在收藏機重現已知原版空目錄與跨頁崩潰，Rust 仍須完整驗證。尚待 Tungsten C、第三台機型及各平台必要條件。六格仍為 `UNVERIFIED`，不進入 Phase 05、06。
