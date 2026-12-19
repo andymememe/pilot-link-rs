@@ -2,7 +2,7 @@
 
 ## 實機交接
 
-**Phase 04　使用者確認 COM8 上的掌機是 m130（Palm OS 4.1.2），已核准替換 m515 的兩格。** [Card Info 已辨識 SD 卡](#m130-機型更正及首次掛卡)。下一步安全取出卡片，在讀卡機核對首次掛卡後的目錄與合成檔摘要。尚未建立 DLP 工作階段。
+**Phase 04　m130（Palm OS 4.1.2，COM8）[同步前卡片複核](#m130-同步前卡片複核)通過。** 下一步插回專用卡，從 WSL2 經原樣轉送的 PTY 執行原版磁碟區列舉。尚未建立 DLP 工作階段。
 
 **先前交接紀錄（機型已更正）。** 使用者已核准實機優先、模擬器回歸，依[更新後的第二批計畫](../milestone/m7-vfs.md)執行。以下歷史紀錄保留作對照。分支 `codex/m7-vfs`，更新前 `31afb98dc5b766e418f4633c3624fc564306bf53`，僅改 `doc/milestone/m7-vfs.md`、`doc/task/m7-vfs.md`。原有四項未追蹤內容不動。沒有進行中的程序，六格實機均為 `UNVERIFIED`。第三台候選 SJ30 待確認，暫不用準備。兩份 Markdown 的 harness-validator planning 提案檢查及 `git diff --check` 均通過。
 
@@ -127,3 +127,11 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 - Card Info 顯示 Card、Secure Digital Card、SanDisk SD016，總計 14.0 MB、可用 13.6 MB、已用 368.0 KB。寫卡後主機紀錄為 (14696448 − 14319616) / 1024 = 368 KiB，已用量相符。畫面名稱尚未經原版 VFS 磁碟區列舉核實。照片與裝置識別資訊僅留本機。
 - 規劃檢查通過。`harness-validator --stage planning` 核對兩份 Markdown 提案及一份計畫，無發現。`git diff --check` 通過。
 - 下一步由使用者安全取卡放回讀卡機，重新核對裝置，唯讀記錄第一次掛卡後的變化及合成檔 SHA-256。尚未進行實機 VFS 列舉或取回，六格均為 `UNVERIFIED`。
+
+### m130 同步前卡片複核
+
+2026-12-20，增量前 `codex/m7-vfs` 為 `18d6ecc`，保留上述四項未追蹤內容，僅提交本檔。首次掛卡後由使用者插回讀卡機。Windows 重新核對 SD/MMC 裝置、分割區、FAT12 容量、磁碟區識別碼及路徑。K: 可用 14319616 bytes，與寫卡後一致。
+
+- 同步前複核 PASS。卡根及 PALM 各為原有的 3、6 個項目，未見增減。Audio、Launcher、EMPTY 為空。PAGES 恰為 F0000.TXT 至 F1535.TXT 各一次。以 Python 逐檔讀回比對 1538 個合成檔的內容、長度和 SHA-256，全部符合來源。既有 programs 子樹仍為一個子目錄及一個檔案，僅記錄中繼資料，不讀檔案內容，不進入 Windows 系統目錄。
+- 本機 `target/m7-vfs/m130-presync-lxzw9fmn/` 保留 `tree.json` 和 `files.json`。後者與首次讀回及來源清單逐位元組一致，SHA-256 為 `2ed95ae9f647e06d1ad5dd92cbc5452bb1f006b948ec4d6f12ec745cdf822ac4`。測試後重比。Windows Shell 退出後讀卡機仍保留空槽代號，確認無分割區、容量、檔案系統且 IsReady 為 false。未在卡上寫檔。
+- 下一步在 m130 使用 Local、Cradle/Cable，原版先執行 `-D / -l`。尚無實機 DLP 結果，六格仍為 `UNVERIFIED`。
