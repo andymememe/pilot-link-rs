@@ -2,6 +2,8 @@
 
 ## 實機交接
 
+**2026-12-19　m515 主機端預檢完成，等待使用者確認掌機版本與電量。** 見[預檢結果](#m515-主機端預檢)。尚未指定 COM 埠或確認測試卡，未啟動 HotSync。以下保留交接起點。
+
 **Phase 04 等待實機，從 m515 開始。** 使用者已核准實機優先、模擬器回歸，依[更新後的第二批計畫](../milestone/m7-vfs.md)執行。以下歷史紀錄保留作對照。分支 `codex/m7-vfs`，更新前 `31afb98dc5b766e418f4633c3624fc564306bf53`，僅改 `doc/milestone/m7-vfs.md`、`doc/task/m7-vfs.md`。原有四項未追蹤內容不動。沒有進行中的程序，六格實機均為 `UNVERIFIED`。第三台候選 SJ30 待確認，暫不用準備。兩份 Markdown 的 harness-validator planning 提案檢查及 `git diff --check` 均通過。
 
 ### 使用者準備與操作
@@ -78,3 +80,14 @@ Status: In progress。增量前 `eed2e3dc58523a4eb2b1993560a8cb50207454ce`，分
 - RedirectNetLibCalls=1，LANSync、Modem Sync Network、Primary PC localhost／127.0.0.1。從實驗目錄設定 lab 為倉庫 target/m7-vfs/p04 絕對路徑並 export，`bash trial root -D / -l` 遇缺少 Bluetooth 元件及要求選服務，選 Untitled 後 `bash trial net -D / -l` 進入 Network HotSync 4.0 連線畫面。兩次 `pilot-xfer -p net:127.0.0.1 -D / -l` 均 24 秒逾時退出 124，root/trace、net/trace 停在 TCP 14238 accept。取消後持續等待。重新啟動加 `strace -f -e trace=connect,bind,sendto` 超過 130 秒仍白畫面，guestnet、log5、restart.png 僅能佐證該次啟動，無法解釋前次逾時。
 
 Status: Blocked。以上實驗均已停止。S320 與 Treo 650 都未到原版 VFS 列舉或取檔，不能替換。下次可用全新 NVFS 副本，僅於 HotSync 前附加追蹤，對照首批僅填 Primary PC Address 的設定。Serial 仍缺可連線並支援 VFS 的 4.x 組合。六格及 Windows 實測仍 UNVERIFIED。未進入 Phase 05、06，未變更 Rust、執行 Cargo、完工審查或驗收。
+
+## m515 主機端預檢
+
+2026-12-19，Phase 04。增量前 `codex/m7-vfs` 本機及 origin 均為 `53d8a742c7c088a2dd9914162b6011216d314a2f`。僅更新 `doc/task/m7-vfs.md`。保留未追蹤的 `AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md` 和已忽略的本機圖譜。
+
+- Windows 10.0.26300，Rust GNU 1.100.1。`Get-CimInstance Win32_PnPEntity` 與 SERIALCOMM 對照確認 COM3、COM8 為 AX99100 PCIe 序列埠，狀態 OK。COM9 至 COM12 為藍牙。未見 USB 轉 RS-232 或 HotSync 程序，未開埠，實際接線及占用情形待確認。
+- `wsl -d PilotLinkM1`，Debian 13.8 WSL2。上一輪的 `/tmp/pilot-link-c.rVUbWk/source/src/pilot-xfer --version` 退出 0，版本 0.12.5，`--help` 有 `-D`、`-l`、`-f`。以 `cmp` 核對該來源樹與本機 0.12.5 的 pilot-xfer.c、pi-dlp.h、dlp.c、padp.c，四檔相同。`target/m7-vfs/p04/pkg/usr/bin/strace` 6.13 可追蹤 `/usr/bin/true`。未見 ttyUSB 或 ttyACM。
+- Linux Python 3.13.5 的原始模式 PTY 雙向各傳 0x00 至 0xff，逐位元組相符。從 WSL 啟動 Windows Python 3.14.3，載入 `target/m2-windows-runtime/pyserial` 3.5，以 `loop://` 回送上述序列四次共 1024 bytes，相符。舊 `target/m3-wsl-com.py` 指定的 MSYS2 Python 已不存在，且固定 COM8 及 RAM 列舉，勿直接執行。實測須用確認的埠、現有 Windows Python 和 `target/m3-com-relay.py`，以 9600 baud 原樣轉送，原版指定 `PILOTRATE=9600` 及 `-D /`。尚未驗證實體連線或 PADP 交易。
+- 既有 `target/m7-vfs/p04/` 下的 `pages.img`、`sfetch/sample.bin` 和 `szero/zero.bin` 經 `sha256sum` 與上文摘要相符。以 `target/m7-vfs/pkg/usr/bin/mdir -b -i` 讀映像，Python 比對 EMPTY 為空、PAGES 恰為 F0000.TXT 至 F1535.TXT 各一次。兩個舊取回檔逐位元組符合合成規格。以上僅核對本機舊證據。
+
+六格實機仍為 `UNVERIFIED`。未操作實體卡或掌機，沒有測試程序等待同步。先確認 m515 的 Palm OS 版本、電量，再確認 RS-232 底座、接線及專用空白 SD 卡與可寫入範圍。暫停 S320、Treo 650 排查。未改 Rust、未跑建置或測試套件，未進入 Phase 05、06。
