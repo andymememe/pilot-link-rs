@@ -2,17 +2,17 @@
 
 ## 實機交接
 
-**2026-12-20　M7 第二批停在 Phase 04。** SJ30 已通過 Windows WinUSB 入站喚醒及 WSL2 描述元比對。Linux 已 claim 並取得相同的 03、01 回覆，首次 82 讀取逾時，回復成功。授權已用完，見文末。m130 兩平台連線、實機短讀及 T615C 逾時已蒐證，詳見「Phase 04　m130 實機短讀對照」等歷史段落。六格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
+**2026-12-20　M7 第二批停在 Phase 04。** SJ30 已通過 Windows WinUSB 入站喚醒及 WSL2 描述元比對。Linux 已 claim 並取得相同的 03、01 回覆，首次 82 讀取逾時，回復成功。Windows 原生延遲約 4 秒仍收到完整首框。授權已用完，見文末。m130 兩平台連線、實機短讀及 T615C 逾時已蒐證，詳見「Phase 04　m130 實機短讀對照」等歷史段落。六格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
 
 ### 接手時先確認
 
-1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次實測前本機及 origin 均為 `d192a50`。本次僅更新 `doc/task/m7-vfs.md`，交接提交後以實際 HEAD 為準。
+1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次實測前本機及 origin 均為 `a68d417`。本次僅更新 `doc/task/m7-vfs.md`，交接提交後以實際 HEAD 為準。
 2. 保留未追蹤的 `.codex-attachments/`、`AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md`，以及已忽略的 `graphify-out/`、`target/`。照片、ROM、快照、私人資料、封包和本機實驗副本不提交。先前 m130 交接時已確認沒有進行中的 Windows 轉送或 WSL pilot-xfer 程序，COM8 已釋放，SD 卡已從 Windows 安全退出。
 3. 本次先複核下表 SJ30 紀錄，不重跑 m130、T615C 或其他機型。大型紀錄與封包用 Context Mode 分析。跨模組分析依 AGENTS.md 使用 Graphify，優先重用本機圖譜，再對照原始碼。每個可驗證增量更新本檔並提交推送。未經核准不改傳輸架構、矩陣或驗收條件。
 
 ### SJ30 下一次工作範圍
 
-**三筆單次轉接授權均已用完。** 下次先離線評估文末的時間對照方案。Linux 控制讀取已通過，NET 首框仍受阻。取得使用者明確核准前，不執行 bind、attach、介面 claim 或實機查詢。不要因歷史段落仍寫「未取得 VID/PID」而重跑早期測試。
+**三筆單次轉接與一次 Windows 延遲對照授權均已用完。** 下次先離線評估如何觀察 USB/IP 轉接期間的請求與完成狀態。Linux 控制讀取已通過，NET 首框仍受阻。取得使用者明確核准前，不執行 bind、attach、介面 claim 或實機查詢。不要因歷史段落仍寫「未取得 VID/PID」而重跑早期測試。
 
 本機證據在 `target/m7-vfs/sj30-p4mqalci/`。下表可離線複核，不必執行探測腳本。缺檔先記為 `UNVERIFIED`，不可用推測補值。
 
@@ -395,3 +395,13 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 - **回復 PASS。** 21:54:48 已 release，檔案由 with 關閉，Linux 子程序已退出。detach、依本次 GUID unbind 各退出 0。21:54:51 recovery PASS。另查 usbipd state 無分享或附加，list 顯示 Not shared，Linux sysfs 目標數 0，Windows CIM 確認 WINUSB OK、Problem 0。沒有送 bulk OUT、DLP 或存取資料庫與卡片。
 - **下一步待另核准。** 暫不進行雙向交握。從 Windows 首次偵測到 Linux 首讀約 4 秒，Windows 舊腳本未量測此延遲。可先離線準備 Windows 原生延遲對照，只將偵測至 03 的時間調至約 4 秒，維持 03、01、82、5 秒上限及一次即停。若仍收到首框，延遲本身不足以解釋本次差異。若同樣逾時則支持時序假設，仍不能單憑一次確定根因。未核准前不執行。原版與 Rust 相容性限制見前節，均未實測，未修改正式程式或執行 Cargo。SJ30 仍為候選，六格 UNVERIFIED，維持 Phase 04。
 - **文件檢查。** git diff --check 通過。harness-validator retrospective --strict 退出 1，仍列四項既有未追蹤內容超出核准路徑及無完工宣告。人工複核僅本檔有追蹤差異，未宣告完工。
+
+### Phase 04　SJ30 Windows 原生延遲約 4 秒仍收到首框（2026-12-20）
+
+增量前 `a68d417`，保留四項既有未追蹤內容，僅更新本檔。使用者核准一次 Windows 原生延遲對照，測試偵測至 03 的約 4 秒等待是否足以在 WinUSB 重現 Linux 逾時。本機 `target/m7-vfs/sj30-delay-iwflrjnx/` 留存 delay.py、test.py、self.log、self2.log、live.log、live.err 及 result.txt。未重跑舊腳本。
+
+- **離線 PASS。** 首次模擬的 CloseHandle 測試替身方法簽名錯誤，修正替身後 `python -I test.py` 四例通過。涵蓋合併、6＋22、跨標頭分段及逾時釋放。
+- **實機 PASS（1/1）。** `python -I -u delay.py once` 預檢無競用，22:00:51 READY，使用者按一次。22:01:07.597 偵測唯一 054c:0066，核對 WinUSB、Problem 0、未分享及 64 bytes 描述元。以單調時鐘量測，偵測後 4002.560 ms 開始 03，4009.522 ms 開始 01，均為 0xc2、value/index 0，回覆與 Windows 及 Linux 先前結果相同，唯一 HotSync 埠 2。
+- **NET PASS。** 4015.302 ms、4021.424 ms 開始兩次 0x82 讀取，每次緩衝 64 bytes、上限 5000 ms。先收 6 bytes 標頭（類型 01、交易 ID 255、宣告 22），再收 22 bytes、開頭符合 90 01，共 28 bytes。分段及可核對欄位與原生即時案例一致。22:01:11 WinUsb_Free 及 CloseHandle 成功，退出 0，stderr 空。事後 state 無分享或附加。無 UAC、bind、attach、bulk OUT、DLP 或資料庫操作。
+- **判讀。** Windows 開啟 WinUSB 並核對描述元後等待，Linux 則在約 4 秒內經過分享、轉接及重新列舉。偵測起點也分別為裝置介面與 usbipd state。這段延遲在 Windows 未重現逾時，仍無法排除轉接期間的裝置狀態變化或其他時序差異，不能判定 USB/IP 遺失封包。建議先離線盤點現有主機追蹤能力，評估能否限定 SJ30 並區分 82 請求提交、完成或取消。另獲核准前不做任何實機重測。維持 Phase 04，SJ30 仍為候選，雙向交握、原版及 Rust 均未驗證，未改正式程式或執行 Cargo。
+- **範圍檢查。** git diff --check 通過。harness-validator retrospective --strict 退出 1，四項既有未追蹤內容仍觸發 OUTSIDE_APPROVAL，無完工宣告。追蹤差異僅本檔，未通過完工關卡。
