@@ -16,7 +16,7 @@
 |---|---|---|
 | Palm m130／OS 4.1.2，RS-232＋SD | Debian 13.8 WSL2 PilotLinkM1 經 Windows COM8 原樣轉送，卡根與 PALM、兩種取檔、重連、來源複核均有證據。Windows 原生 COM8 獨立 CMP、DLP 1.2、EndOfSync 通過。 | 兩平台連線證據已齊。Windows 引用 Linux 同條件原版及核准例外，勿重跑既有基準。實機短讀仍未知，兩格 Rust VFS 待驗證。 |
 | Tungsten C，Wi-Fi NetSync＋SD | [使用者指示暫跳過](#tungsten-c-無線網路硬體限制)。現有 AP 不支援所需的舊式 Wi-Fi 與加密。 | 兩格保留 `UNVERIFIED`。目前不要求架設 AP、降低網路安全或重測。 |
-| 第三台實機 | Sony CLIÉ PEG-SJ30 僅為候選，兩格保留。 | 確認機型、OS、Memory Stick、可用傳輸及兩平台連線。選定前先確認方案。暫停 S320 Serial、Treo 650 替代排查。 |
+| 第三台實機 | PEG-SJ30／OS 4.1 機型已確認，仍為候選。USB 兩個埠均在要求描述元時失敗。尚無確認可用的專用測試卡。 | 先取得可辨識的 USB 連線與專用 Memory Stick，再核實兩平台相容性。選定前先確認方案。暫停 S320 Serial、Treo 650 替代排查。 |
 
 **短讀證據的界線。** m130 實機尾段 1/1，僅 PTY 證實主機遇到 2/1 的行為。T615C 新追蹤證實 NET 宣告 2 後主機等待 30 秒逾時。兩者均不能代替實機短讀。尚未核准更改架構。
 
@@ -285,3 +285,11 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 2026-12-20，增量前 `a4d1266`。使用者確認 DB9 底座仍接原埠，m130 就緒於 Local → Direct Serial。主機重核 AX99100 COM8 狀態 OK，未見競用同步或轉送程序。依上節執行 `cargo test --offline --locked --manifest-path target/m7-vfs/offline-p04-qKHTHtzM/rust-od8fgado/Cargo.toml --lib phase04_windows_device -- --ignored --nocapture`，本機同副本 windows-real-1.log。Windows GNU 原生開埠等待後使用者按一次 HotSync。
 
 **連線 PASS。** 退出 0，1/1，20.33 秒（含等待）。CMP 9600，ReadSysInfo 回 ROM 04123000、DLP 1.2，OpenConduit、EndOfSync 成功，已關埠。使用者確認掌機顯示同步完成。未經 WSL 轉送，未列舉 RAM 或存取卡片。兩平台獨立連線已證實。Windows 依核准計畫引用 PilotLinkM1 同條件卡片基準及原有例外。仍缺實機短讀行為、Tungsten C、第三台及後續 Rust VFS 驗證。下一步僅確認 PEG-SJ30 候選條件，六格仍為 `UNVERIFIED`。
+
+### Phase 04　PEG-SJ30 候選實機被動識別
+
+2026-12-20，增量前 `3f3e35c`。使用者依背面標示及系統畫面確認 Sony CLIÉ PEG-SJ30／Palm OS 4.1，有 USB 同步配件。現有 Memory Stick 含私人內容或規格未明，未插入、未讀寫。僅被動監看 Windows PnP，未啟動同步服務、安裝驅動或轉接至 WSL。
+
+- 待機未見 Sony。第一次 Local HotSync 於 12:36:47 出現 `USB\DEVICE_DESCRIPTOR_FAILURE`，狀態碼 43，同步自行結束後消失。為確認是否只受原主機埠影響，僅換同一條線的電腦端至另一個直連 USB 埠。12:38:37 再次同步，同樣失敗，依停止條件不再重試。
+- `Get-CimInstance Win32_PnPEntity` 與 `Get-WinEvent` 查 Microsoft-Windows-Kernel-PnP/Configuration，兩次事件 411 均為 Problem 0x2b。摘要保留於 `target/m7-vfs/offline-p04-qKHTHtzM/sj30-pnp.txt`。0000:0002 是失敗裝置標記，不能用作 Sony VID/PID。尚未進入 Rust 裝置匹配、CMP 或 DLP，無法區分線材、接頭、裝置端或主機相容性。
+- **候選受阻。** 若有確認可傳資料的另一條相容線或底座，可維持相同埠再做單變因識別。取得真實 ID 後再比對 Rust、原版及兩平台存取方式。另須可專用的相容空卡。尚未選定第三台，兩格保留 `UNVERIFIED`，與 Tungsten C 兩格均未豁免。
