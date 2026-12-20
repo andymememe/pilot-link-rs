@@ -2,7 +2,7 @@
 
 ## 實機交接
 
-**2026-12-20　M7 第二批停在 Phase 04。** SJ30 的 Linux 實機測試已核准移除，停止 WSL2 排查。改走 A，Windows 原生 WinUSB 雙向 NET 交握與唯讀系統資訊。五格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
+**2026-12-20　M7 第二批停在 Phase 04。** SJ30 的 Linux 實機測試已核准移除，停止 WSL2 排查。方案 A 的 Windows 原生 WinUSB 雙向 NET 交握、唯讀系統資訊、EndOfSync 及主機回復均通過。五格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
 
 ### 接手時先確認
 
@@ -10,7 +10,17 @@
 2. 保留未追蹤的 `.codex-attachments/`、`AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md`，以及已忽略的 `graphify-out/`、`target/`。照片、ROM、快照、私人資料、封包和本機實驗副本不提交。先前 m130 交接時已確認沒有進行中的 Windows 轉送或 WSL pilot-xfer 程序，COM8 已釋放，SD 卡已從 Windows 安全退出。
 3. 本次先複核下表 SJ30 紀錄，不重跑 m130、T615C 或其他機型。大型紀錄與封包用 Context Mode 分析。跨模組分析依 AGENTS.md 使用 Graphify，優先重用本機圖譜，再對照原始碼。每個可驗證增量更新本檔並提交推送。未經核准不改傳輸架構、矩陣或驗收條件。
 
-### SJ30 下一次工作範圍
+### SJ30 方案 A 單次實測結果
+
+**2026-12-20　Windows 診斷 PASS。單次核准已使用，未重試。** 增量前 HEAD 與 origin 為 `780bac5`，四項未追蹤內容維持原狀。僅更新本檔。未啟動其他機型、VFS 或後續階段。再次實測須另獲核准。
+
+- Verification: `python -B target/m7-vfs/sj30-net-yb1jfcap/diagnostic.py once` PASS。Windows 原生 WinUSB，Sony CLIÉ PEG-SJ30／Palm OS 4.1。主機時間 UTC+8，23:03:16 READY，通知使用者後 23:03:45 偵測到裝置。競用與分享檢查、唯一 054c:0066、WinUSB OK／Problem 0、描述元、alt 0 及 Visor 03、01 均通過。
+- 82 收到 6＋22 bytes 喚醒框，交易 ID 為 FF。02 兩筆交握沿用實收 ID，兩筆 DLP 依序使用 0、1。離線重新核對 live.log 與 test.py 的獨立預期值，四筆 OUT 逐位元組相符，含標頭依序為 56、52、14、12 bytes，共 134 bytes。回覆本體依序 50、8、34、4 bytes，類型、ID、長度及命令均相符。ReadSysInfo 回報 ROM `0x04103000`、DLP 1.2，與 EndOfSync 狀態均為 0。
+- 23:03:47 WinUsb_Free 及 CloseHandle 均成功，23:03:48 確認介面消失、主機無競用或分享，父子程序均 exit 0。未驗證掌機同步狀態是否改變。原始紀錄只存本機下列離線準備目錄，含 once.lock、live.log（SHA-256 `23ccde7b8242dde3b2c8f3e3ddc798ea84196b942cd07e1d67b13edf5c6256f9`）、live.err（空）及 result.txt。
+- harness-validator retrospective（base 780bac5，allow 僅本檔）exit 1。四項 OUTSIDE_APPROVAL 均為基線已有的未追蹤項目，未提交。NO_RECOGNIZED_COMPLETION 對應尚未結案的 Phase 04。
+- 僅確認獨立診斷路徑。Rust、原版及 VFS 未驗證。維持五格與 Phase 04，待確認第三機方案及專用相容空卡。下列單次操作計畫及先前等待核准狀態僅供追溯。
+
+### SJ30 離線準備與原實測範圍（歷史）
 
 **A 離線準備完成，等待首次 Windows 單次實測核准。** Phase 04 進行中，五格仍為 `UNVERIFIED`。增量前 HEAD 與 origin 為 `2659d8f`，四項既有未追蹤內容同上。本次只提交 `doc/task/m7-vfs.md`。新程式、測試及紀錄只存本機 `target/m7-vfs/sj30-net-yb1jfcap/`。未啟動實機等待，未對裝置執行 I/O。核准前不得執行 once。
 
@@ -48,7 +58,7 @@ Linux 實驗與清理證據保留在文末歷史紀錄。自 `8e35790` 起 SJ30 
 |---|---|---|
 | Palm m130／OS 4.1.2，RS-232＋SD | Debian 13.8 WSL2 PilotLinkM1 經 Windows COM8 原樣轉送，卡根與 PALM、兩種取檔、重連、來源複核均有證據。Windows 原生 COM8 獨立 CMP、DLP 1.2、EndOfSync 通過。 | 兩平台連線證據已齊。Windows 引用 Linux 同條件原版及核准例外，勿重跑既有基準。實機短讀未收到資料框，兩格 Rust VFS 待驗證。 |
 | Tungsten C，Wi-Fi NetSync＋SD | [使用者指示暫跳過](#tungsten-c-無線網路硬體限制)。現有 AP 不支援所需的舊式 Wi-Fi 與加密。 | 兩格保留 `UNVERIFIED`。目前不要求架設 AP、降低網路安全或重測。 |
-| 第三台實機 | PEG-SJ30／OS 4.1 仍為候選。Windows 已收到 NET 喚醒框，WSL2 控制讀取成功、82 逾時。 | 僅保留 Windows，仍缺雙向交握、專用相容空卡及第三機方案確認。暫停 S320 Serial、Treo 650 替代排查。 |
+| 第三台實機 | PEG-SJ30／OS 4.1 仍為候選。Windows 獨立 WinUSB 診斷已完成雙向 NET、ReadSysInfo 及 EndOfSync。 | 僅保留 Windows，仍缺專用相容空卡及第三機方案確認，尚未建立讀卡基準。暫停 S320 Serial、Treo 650 替代排查。 |
 
 **短讀證據的界線。** m130 實機尾段請求 2、回報 1，主機未收到後續資料框。僅 PTY 合成對照收到 1 byte。T615C 新追蹤證實 NET 宣告 2 後主機等待 30 秒逾時。尚未核准更改架構。
 
