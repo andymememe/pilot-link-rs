@@ -6,13 +6,13 @@
 
 ### 接手時先確認
 
-1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次預檢前本機及 origin 均為 `7be47a4`。本次僅更新 `doc/task/m7-vfs.md`，交接提交後以實際 HEAD 為準。
+1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次預檢前本機及 origin 均為 `5d3d537`。本次僅更新 `doc/task/m7-vfs.md`，交接提交後以實際 HEAD 為準。
 2. 保留未追蹤的 `.codex-attachments/`、`AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md`，以及已忽略的 `graphify-out/`、`target/`。照片、ROM、快照、私人資料、封包和本機實驗副本不提交。先前 m130 交接時已確認沒有進行中的 Windows 轉送或 WSL pilot-xfer 程序，COM8 已釋放，SD 卡已從 Windows 安全退出。
 3. 本次先複核下表 SJ30 紀錄，不重跑 m130、T615C 或其他機型。大型紀錄與封包用 Context Mode 分析。跨模組分析依 AGENTS.md 使用 Graphify，優先重用本機圖譜，再對照原始碼。每個可驗證增量更新本檔並提交推送。未經核准不改傳輸架構、矩陣或驗收條件。
 
 ### SJ30 下一次工作範圍
 
-**三筆單次轉接與一次 Windows 延遲對照授權均已用完。** 無裝置 tracefs 預檢一次授權也已用完。開啟 kprobe_events 失敗，未寫入探針，回復成功。見文末，重測和實機轉接均待另行核准。Linux 控制讀取已通過，NET 首框仍受阻。取得使用者明確核准前，不執行 bind、attach、介面 claim 或實機查詢。不要因歷史段落仍寫「未取得 VID/PID」而重跑早期測試。
+**三筆單次轉接與一次 Windows 延遲對照授權均已用完。** 兩次無裝置 tracefs 預檢授權均已用完。第二次通過四項探針定義、事件格式、過濾讀回與回復。事件未啟用，實機追蹤及轉接須另核准，見文末。Linux 控制讀取已通過，NET 首框仍受阻。取得使用者明確核准前，不執行 bind、attach、介面 claim 或實機查詢。不要因歷史段落仍寫「未取得 VID/PID」而重跑早期測試。
 
 本機證據在 `target/m7-vfs/sj30-p4mqalci/`。下表可離線複核，不必執行探測腳本。缺檔先記為 `UNVERIFIED`，不可用推測補值。
 
@@ -437,3 +437,13 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 - **下一個單變因。** offline-open.log 僅用暫存檔與模擬錯誤，確認 Python 附加模式帶 O_CREAT、O_APPEND。改用 os.open 只指定 O_WRONLY，單次 os.write 核對完整長度並關閉，成功、短寫及開啟失敗停止測試通過。未證實旗標或附加模式的定位動作是 EINVAL 根因。若另獲一次無裝置授權，只替換 kprobe_events 的開啟與寫入方式，不加 O_TRUNC、不變更定義、預期欄位或條件，分別記錄 open、write、close。若同樣在 open 失敗即停止，若進入 write 則可區分開啟問題與定義解析。所有出口核對回復。
 - **後續實機提案仍待另核准。** 先確認四項定義、欄位、過濾讀回及清理，再依前節僅增加 WSL 核心觀察。以即時 bus/dev 代替合成值，03、01、82 及 5 秒上限不變，關聯提交、取消與最終完成。若無法限縮記錄或有遺失，停止並標示 UNVERIFIED。維持 Phase 04。
 - **文件檢查。** git diff --check 通過。harness-validator retrospective --strict 退出 1，四項既有未追蹤內容 OUTSIDE_APPROVAL，無完工宣告。僅本檔有追蹤差異，未通過完工關卡。
+
+### Phase 04　SJ30 第二次無裝置 tracefs 預檢通過（2026-12-20）
+
+增量前 `5d3d537`，保留四項既有未追蹤內容，僅更新本檔。使用者核准第二次無裝置單變因預檢及清理。本機 `target/m7-vfs/sj30-pre2-v29z2af7/` 保存 pre.py、usb-state.log、before.log、synthetic.log、preflight.log 及 after.log。無 USB 轉接、安裝、正式程式變更或 Cargo 測試。
+
+- **單變因 PASS。** 沿用第一次核心 BTF、四筆相同探針定義及過濾條件。只為 kprobe_events 改用 os.open 指定 O_WRONLY、單次 os.write 核對長度並關閉。`python3 -I -u - test` 合成測試通過。`unshare --mount --propagation private` 內執行 pre.py，退出 0。四次定義及四次移除均開啟、完整寫入、關閉成功。支持首次失敗與附加模式開啟流程有關，未分辨特定旗標或定位操作。
+- **事件與過濾 PASS，限停用狀態。** vhci_urb_enqueue、usb_hcd_unlink_urb、vhci_urb_dequeue、usbfs_blocking_completion 各自讀回 11、12、12、11 個自訂欄位，核對名稱、寬度與正負號。各事件均接受合成 bus 1、dev 3、054c:0066、端點 82 及屬性 2 的過濾式。對各讀回式在程式端驗證符合 1 例、排除 7 例。沒有啟用事件，實際掛接、核心執行期過濾、欄位取值與事件完整性仍 UNVERIFIED。
+- **回復 PASS。** 已反序移除四筆定義及獨立實例。探針、實例、current_tracer、tracing_on、set_event 均符合原狀。卸載成功，父命名空間無 tracefs/debugfs 掛載，前後僅見根集線器。
+- **下一步待另核准。** 建議一次 Linux 入站對照，唯一新增 WSL 核心觀察。先離線驗證整合腳本與失敗清理，保活、等待與 USB 轉接流程沿用前次。核對唯一裝置和即時 bus/dev，於獨立實例讀回每項過濾後才啟用。探針位於共用核心，其他裝置的呼叫也可能經過探針。只記錄指定請求中繼資料，檢查遺失及追蹤增加的延遲。保持 03、01、82、每次 5 秒及一框即停，對照同筆 URB 入列、取消及完成，異常不重試。所有出口解除追蹤並核對基準、釋放介面、解除本次轉接與分享、確認 Windows 回復。不送 bulk OUT，不進行 DLP。六格 UNVERIFIED，維持 Phase 04。
+- **文件檢查。** git diff --check 通過。harness-validator retrospective --strict 退出 1，四項既有未追蹤內容 OUTSIDE_APPROVAL，無完工宣告。人工核對僅本檔有追蹤差異，未通過完工關卡。
