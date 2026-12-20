@@ -12,7 +12,15 @@
 
 ### SJ30 下一次工作範圍
 
-**下一個 session 從 A 的離線準備開始。** 使用者選定 Windows 原生 WinUSB，實測留到下一個 session。未建立 A 的雙向測試程式，未啟動等待，未送出任何 Bulk OUT 或 DLP。過往單次授權已用完。離線自測後先說明首次 OUT 的封包、風險及收尾，再取得單次實測核准。不要啟動 WSL、usbipd 轉接或核心追蹤。前一版入站測試的禁止 OUT 條件仍適用於舊腳本。
+**A 離線準備完成，等待首次 Windows 單次實測核准。** Phase 04 進行中，五格仍為 `UNVERIFIED`。增量前 HEAD 與 origin 為 `2659d8f`，四項既有未追蹤內容同上。本次只提交 `doc/task/m7-vfs.md`。新程式、測試及紀錄只存本機 `target/m7-vfs/sj30-net-yb1jfcap/`。未啟動實機等待，未對裝置執行 I/O。核准前不得執行 once。
+
+- Verification: `python -B target/m7-vfs/sj30-net-yb1jfcap/test.py` PASS，exit 0。見同目錄 offline.log 與兩份腳本 SHA-256。Graphify 本機圖譜及下列 Rust 來源已交叉核對。使用舊 live.log 描述元和喚醒框，後續為合成對端。136 項 probe 案例涵蓋逐筆 OUT、不同 ID、1 至 64 bytes 分段、6＋22、keepalive、錯誤身分、短傳輸、格式／版本／狀態錯誤、消失、逾時及 Free／Close。新增描述元反例起初與預期共用常數，分離假裝置資料後全套通過。另驗證等待到期、未恢復判定、隔離副本正常退出與卡住退出 124、臨時檔控制代碼回收及拒絕二次執行。實機清理仍待驗。
+- 首次實測假設為下列 NET v1 交握可在 82/02 延續已知入站。僅查 Windows 同步競用、PnP 與本機分享狀態（唯讀 state，無轉接）。核准後才由主機執行 `python -B target/m7-vfs/sj30-net-yb1jfcap/diagnostic.py once`。READY 後等 180 秒，偵測後限 30 秒，每次傳輸政策 4500 ms，單次呼叫另設最長 4950 ms 保護。正常路徑最多四框，含標頭為 56、52、14、12 bytes。要求 ROM 4.1.x、延伸 DLP 1.0 至 1.4 才送正常結束。EndOfSync 可能影響同步狀態。
+- 首個異常即停，不補送、不重試。一般路徑依序 Free、Close。驅動卡死由子程序強制退出，明確釋放未驗證。父程序最多觀察介面消失 15 秒，再查競用與分享狀態。保留 once.lock、live.log、live.err、result.txt，分開記錄 NET、ReadSysInfo、EndOfSync、主機恢復。不得推論 Rust、原版、VFS 或 M7 通過。
+
+- `git diff --check` PASS。harness-validator retrospective（base 2659d8f，allow 僅本檔）exit 1，四個 OUTSIDE_APPROVAL 均為開始時已存在的未追蹤項目，未納入提交。NO_RECOGNIZED_COMPLETION 對應本檔未宣告階段完成。範圍另以 Git 核對，驗證器未通過，無階段結案。
+
+**上一輪交接（歷史）。** 使用者選定 Windows 原生 WinUSB，實測留到下一個 session。未建立 A 的雙向測試程式，未啟動等待，未送出任何 Bulk OUT 或 DLP。過往單次授權已用完。離線自測後先說明首次 OUT 的封包、風險及收尾，再取得單次實測核准。不要啟動 WSL、usbipd 轉接或核心追蹤。前一版入站測試的禁止 OUT 條件仍適用於舊腳本。
 
 **已知起點。** Sony CLIÉ PEG-SJ30／Palm OS 4.1。Windows 直接 WinUSB 即時與延遲約 4 秒均收到完整 NET 首框。優先讀本機 `target/m7-vfs/sj30-delay-iwflrjnx/` 的 delay.py、test.py、live.log、live.err、result.txt，以及下表 wake.py、wake1.log。只讀參考，不直接重跑或覆寫。正常測試無須刻意延遲 4 秒。新腳本、測試與原始紀錄放新的本機目錄。系統資訊可能含裝置識別資料，只回報必要版本、長度、狀態及判定。
 
