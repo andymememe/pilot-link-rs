@@ -2,7 +2,7 @@
 
 ## 實機交接
 
-**2026-12-20　M7 第二批停在 Phase 04。下一步先離線核對 Serial、NetSync 的短讀證據及現有 Rust 工作階段能否承接。** m130 的 Linux 參考流程已完成，無須先接掌機。六格整體驗證仍為 `UNVERIFIED`，未開始 Phase 05、06。
+**2026-12-20　M7 第二批停在 Phase 04。** 已完成離線複核、Serial 合成短讀、T615C 逾時重現及 Rust 工作階段評估。下一步見文末「平台與關卡」。六格整體驗證仍為 `UNVERIFIED`，未開始 Phase 05、06。
 
 ### 接手時先確認
 
@@ -18,7 +18,7 @@
 | Tungsten C，Wi-Fi NetSync＋SD | [使用者指示暫跳過](#tungsten-c-無線網路硬體限制)。現有 AP 不支援所需的舊式 Wi-Fi 與加密。 | 兩格保留 `UNVERIFIED`。目前不要求架設 AP、降低網路安全或重測。 |
 | 第三台實機 | Sony CLIÉ PEG-SJ30 僅為候選，兩格保留。 | 確認機型、OS、Memory Stick、可用傳輸及兩平台連線。選定前先確認方案。暫停 S320 Serial、Treo 650 替代排查。 |
 
-**先補可離線判讀的缺口。** m130 最後請求 1 byte、收到 1 byte，不能證明短讀。核對 Serial 在回傳量少於請求量時的行為。[Sony T615C NetSync 模擬器](#phase-04-sony-netsync-取檔與矩陣阻礙2026-12-19) 的 `target/m7-vfs/p04/snet/trace` 有正常分段。`target/m7-vfs/p04/sshort/trace` 請求 2 bytes、DLP 回 1、NET 宣告 2，未讀到該框內容。先判斷既有證據能支持的結論，再決定是否需要單變因對照。對照 Rust 工作階段如何處理 DLP 回覆後的資料、長度、逾時及下一交易編號，記錄可沿用處與限制。尚未核准更改架構。
+**短讀證據的界線。** m130 實機尾段 1/1，僅 PTY 證實主機遇到 2/1 的行為。T615C 新追蹤證實 NET 宣告 2 後主機等待 30 秒逾時。兩者均不能代替實機短讀。尚未核准更改架構。
 
 **進入 Phase 05 的門檻。** 依[核准計畫](../milestone/m7-vfs.md#實作計畫)，每格須有可重現基準，兩平台分別證實可連線，兩種傳輸的可行性須有證據。暫跳過 Wi-Fi 不等於移除兩格，模擬器回歸也不抵實機格數。條件不足時留在 Phase 04，提出證據與調整方案再等待確認。Rust CLI 實作、完整發行版矩陣與里程碑驗收屬後續階段。
 
@@ -269,3 +269,13 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 - **NET。** net.rs:121–196 已拒絕錯號、零長及過長框，略過空 tickle，部分讀取共用期限，出錯停用連線。66559 是單框上限。後續資料應以原請求編號逐框驗證，用剩餘計數限制配置。比較 C 端時分開看框上編號及下一命令編號。正常 `09 → 4a → 8b → 8d` 分別前進 65、65、2，包含 DLP 與每個完整資料框，跳過保留編號。EndOfSync 觀測 ff。尚未證明其他序列同樣可用。
 - **DLP 與錯誤。** dlp.rs:194–219、371、818–893 的閉包僅回傳一份回覆。建議在同一工作階段保留讀取交易至資料結束，先驗證命令、狀態、唯一四位元組計數，再按實收量推進。非空剩餘量要求 `0 < 計數 ≤ 請求 ≤ 剩餘`，只接受資料合計等於計數，合法短讀仍要讀足已知檔長。空檔略過讀取。從發送到最後資料共用一個絕對期限。禁止以逾時充當 EOF。錯號、框長矛盾、截斷或失去同步時棄用連線，僅在邊界確定時關檔及結束。共享 Exchange 的 Bluetooth、USB 與共用 NetSession 的 USB 均須保護既有 RAM 路徑。
 - **列舉。** C 版 pilot-xfer.c:1995 按標籤或 card 加槽號匹配，另有單卡回退。m130 應明確解析唯一的 card1，避免誤選。pi-dlp.h 與 dlp.c:4472 指定游標自 0 至 ffffffff。先處理終頁所有項目再停止，拒絕無進展或重複游標。原版上限 64 與 Sony 首批 1188 不同，不能以 64 判斷終點。0x44 唯讀旗標 0x02，0x5c 檔長，0x47 讀取，0x45 關檔。未驗證 Rust VFS、跨頁成功或完整矩陣。下一步核實兩台候選連線條件及關卡。
+
+### Phase 04　平台與關卡
+
+2026-12-20，增量前 `1954942`。六格及原計畫維持不變。
+
+- **m130 Linux。** 已有 PilotLinkM1 經 COM8 的連線、卡片及取檔參考，保留列舉例外及僅限 sample.bin 的修正副本。Windows 重用同一機型、OS、RS-232 及卡內容的參考，不重做原版取檔。Rust 發行版兩格仍待後續驗證。若需要判定實機真正短讀，可在另獲確認後只對合成 sample.bin 比較尾段請求 1 與 2，記錄回報、PADP 總量、資料、ACK、關檔及復原。此次未對收藏機送出超過剩餘量的請求。
+- **m130 Windows。** 舊 m515-rx-s5jeqrzk 僅有被動 WakeUp（146 bytes）。本次 AX99100 COM8 狀態 OK，不能證實接線。缺 Windows 原生雙向 CMP、DLP 回覆及結束。範例 serial_handshake 預設上限 115200 且直接關埠，CLI list 會列 RAM，均未用於實機。上述本機 Rust 副本另附僅供診斷的測試，只允許依序 ReadSysInfo、OpenConduit、EndOfSync，不列資料庫。以保存的三筆回覆執行 `cargo test --offline --locked --manifest-path <副本>/Cargo.toml --lib phase04_windows_offline -- --nocapture` 通過，windows-offline.log 記錄 ROM 04123000、DLP 1.2。實機測試預設忽略。確認原底座接線及掌機就緒後，重核 COM8，再由主機執行同命令改用 `phase04_windows_device -- --ignored --nocapture`，上限 9600，等待 180 秒。確認開埠後才請使用者按一次。尚未取得實機結果。
+- **PEG-SJ30 候選。** [Sony 日本規格](https://www.sony.jp/products/Consumer/PEG/PEG-SJ30/spec.html)列出日版 Palm OS 4.1、USB HotSync 線、紅外線與 Memory Stick。[Sony 相容表](https://www.sony.com/electronics/support/articles/S1F0014)可供選擇專用傳統 Memory Stick。未確認手邊機型、系統、卡片、接線及實際 HotSync VID/PID。Windows 目前未見相符的 Sony 裝置，歷史 USB 登錄亦無 C 表列出的 CLIÉ ID。C libpisock/usb.c:656 將 054c:0066 列為 T、SJ 等系列，不能當成這台的實測值。Rust usb.rs:35 僅匹配 Sony 054c:0144，之後依握手走 PADP 或 NET。若實際為 0066，現況會被擋在選擇裝置。先確認機身及配件，再以被動識別核對，不能直接套用其他機型設定。兩平台連線、驅動與 WSL 存取均 `UNVERIFIED`，不更動驅動、不指定第三列。
+- **Tungsten C。** 兩格因 AP 限制暫停。不改網路、不重測，不以模擬器抵扣。依原關卡，Windows 原生 m130、第三台及 Tungsten C 的必要證據未齊，且實機短讀仍有缺口。留在 Phase 04。
+- **待核准方案。** 優先保留原關卡，補可取得的原生連線及候選識別證據。若硬體長期受阻，可另案只調整進入 Phase 05 的時點，以 m130 兩平台連線、既有核准基準、Serial 合成對照與 T615C 正常及短讀追蹤為先決條件，限既有 Serial、NetSync。設備端短讀、其他實機基準及第三台選定仍列為進入 Phase 06 前的阻礙。正式六格、模擬器回歸與驗收條件不變。代價是後續硬體可能要求重做分段與交易處理。尚未採用此方案，亦未核准架構或矩陣變更。
