@@ -2,17 +2,17 @@
 
 ## 實機交接
 
-**2026-12-20　M7 第二批停在 Phase 04。** SJ30 已通過 Windows WinUSB 入站喚醒及 WSL2 描述元比對。Linux 已 claim 並取得相同的 03、01 回覆，首次 82 讀取逾時，回復成功。Windows 原生延遲約 4 秒仍收到完整首框。首次核心追蹤實測等待期間未見 054c:0066，沒有轉接或追蹤。授權已用完，見文末。m130 兩平台連線、實機短讀及 T615C 逾時已蒐證，詳見「Phase 04　m130 實機短讀對照」等歷史段落。六格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
+**2026-12-20　M7 第二批停在 Phase 04。** SJ30 已通過 Windows WinUSB 入站喚醒及 WSL2 描述元比對。Linux 已 claim 並取得相同的 03、01 回覆，首次 82 讀取逾時，回復成功。Windows 原生延遲約 4 秒仍收到完整首框。第二次核心追蹤實測取得同筆 82 請求的入列、取消與完成事件，約 5 秒後取消，實收 0 bytes。授權已用完，見文末。m130 兩平台連線、實機短讀及 T615C 逾時已蒐證，詳見「Phase 04　m130 實機短讀對照」等歷史段落。六格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
 
 ### 接手時先確認
 
-1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次實機等待前本機及 origin 均為 `c854f54`。本次僅更新 `doc/task/m7-vfs.md`，交接提交後以實際 HEAD 為準。
+1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次實測前本機及 origin 均為 `8494eb1`。本次僅更新 `doc/task/m7-vfs.md`，交接提交後以實際 HEAD 為準。
 2. 保留未追蹤的 `.codex-attachments/`、`AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md`，以及已忽略的 `graphify-out/`、`target/`。照片、ROM、快照、私人資料、封包和本機實驗副本不提交。先前 m130 交接時已確認沒有進行中的 Windows 轉送或 WSL pilot-xfer 程序，COM8 已釋放，SD 卡已從 Windows 安全退出。
 3. 本次先複核下表 SJ30 紀錄，不重跑 m130、T615C 或其他機型。大型紀錄與封包用 Context Mode 分析。跨模組分析依 AGENTS.md 使用 Graphify，優先重用本機圖譜，再對照原始碼。每個可驗證增量更新本檔並提交推送。未經核准不改傳輸架構、矩陣或驗收條件。
 
 ### SJ30 下一次工作範圍
 
-**三筆單次轉接與一次 Windows 延遲對照授權均已用完。** 兩次無裝置 tracefs 預檢授權均已用完。第二次通過四項探針定義、事件格式、過濾讀回與回復。首次核心追蹤實測的一次授權已用完，未取得正確裝置身分。不可重跑舊目錄；再測須另核准，見文末。Linux 控制讀取已通過，NET 首框仍受阻。取得使用者明確核准前，不執行 bind、attach、介面 claim 或實機查詢。不要因歷史段落仍寫「未取得 VID/PID」而重跑早期測試。
+**既有單次授權均已用完，包括兩次核心追蹤實測。** 第一次未出現正確身分，第二次已取得 Linux 端追蹤並完整解除轉接。下一步先離線評估能否限定 SJ30，在 Windows 或 USB/IP 層關聯同一筆請求，見文末。不直接重跑舊目錄。未另獲核准前不執行轉接、追蹤、介面 claim 或實機查詢。
 
 本機證據在 `target/m7-vfs/sj30-p4mqalci/`。下表可離線複核，不必執行探測腳本。缺檔先記為 `UNVERIFIED`，不可用推測補值。
 
@@ -464,3 +464,22 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 - **事後核對。** 無本次分享、附加或探針須清除，未執行 detach、unbind。usbipd state 已無目標及附加，Windows 裝置離線，當下 WINUSB 與 Problem 0 無法驗證。Linux 僅見根集線器，無 tracefs/debugfs 掛載或遺留追蹤程序。未變更驅動、安全設定或正式程式，未跑 Cargo。
 - **建議。** 若另獲單次核准，保持接線和實驗條件，在新證據目錄重用已測腳本，唯一 054c:0066、未分享且 WINUSB OK、Problem 0 才允許進入轉接。若再見異常身分且未出現目標即停止並重新評估，不自動重試。仍待取得第一筆實際 URB 追蹤，維持 Phase 04。
 - **收尾。** 22:26:02 由 tasklist 確認本次主機與保活程序均已退出（process-end.log）。git diff --check 通過。harness-validator retrospective --strict 退出 1，既有四項未追蹤內容 OUTSIDE_APPROVAL，無完工宣告。人工核對追蹤差異僅本檔，未通過完工關卡。
+
+### Phase 04　SJ30 第二次 Linux 核心追蹤取得 82 入列、取消與完成（2026-12-20）
+
+增量前 `8494eb1`，保留四項既有未追蹤內容，僅更新本檔。使用者再核准一次，維持接線及測試條件。新本機目錄 `target/m7-vfs/sj30-live2-k8ya6ejs/`。comparison.log 確認 host.py、inbound.py、dry.py、sim.py 與上次整合版本逐位元組一致，沿用前次離線證據。初次主機預檢發現 HotSync Manager，停在等待前。使用者自行關閉後 `python -I host.py preflight` 退出 0，未重啟同步服務。
+
+- **轉接與控制 PASS。** 一次 UAC 執行 `python -I host.py once`，22:45:05.465 READY，使用者按一次。22:45:16.309 偵測唯一 054c:0066，9-1，WINUSB OK、Problem 0。bind、attach 皆退出 0。PilotLinkM1 核對描述元、介面與 Linux bus 1、dev 4。四項過濾式均讀回符合即時位址、054c:0066、端點 82 及 bulk 屬性 2，才啟用追蹤。claim 介面 0 及 03、01 成功，回覆與前次及 Windows 相同，唯一 HotSync 埠 2。
+- **追蹤 PASS，首框 FAILED。** live.log 保留 stdout、stderr 及時間，live.err 為主機例外，event-summary.txt 取自同筆 URB 的追蹤時間戳。第一次讀取 82，請求 64 bytes，上限 5000 ms。16 個 CPU 的追蹤緩衝統計所查遺失計數合計 0，取得以下四個事件。無第二次讀取。usbfs 報 Errno 110，Linux 與主機診斷退出 1。
+
+| 相對入列時間（ms） | 事件 | 實收 bytes | 狀態 |
+|---:|---|---:|---|
+| 0.000 | vhci_urb_enqueue | 0 | ustatus -115 |
+| 5039.424 | usb_hcd_unlink_urb | 0 | reason -2 |
+| 5039.426 | vhci_urb_dequeue | 0 | reason -2 |
+| 5040.750 | usbfs_blocking_completion | 0 | ustatus -2、unlinked -2 |
+
+- **判讀。** 本次直接觀察到 Linux 進入虛擬控制器入列函式，約 5 秒後發起取消並以零長度完成，支持等待逾時後取消。kernel-window.log 另見 unlink、-104，之後才有連線關閉。該紀錄缺少同一 URB 識別，不用它取代完成回呼的 -2。兩次實際 Linux 讀取均逾時，Windows 即時及延遲對照均有首框。尚無證據確認 USB/IP 已將該請求交至 Windows 實體端點，或掌機是否送出資料。根因未定。
+- **回復 PASS。** release 介面、停止追蹤、停用及反序移除四項探針、移除實例、核對原狀、卸載成功。檔案由 with 關閉。detach、依本次 GUID unbind 皆退出 0，22:45:29.838 recovery PASS。post-state、post-win、post-linux 各 log 複核無分享或附加、Not shared、WINUSB OK、Problem 0、Linux 僅根集線器，無 tracefs/debugfs 掛載。未送 bulk OUT 或進行 DLP、資料庫與卡片操作。
+- **建議。** 先離線確認是否能在 USB/IP 連線或 Windows 端限定本次裝置，關聯 82 提交、回覆與取消，避免全機擷取。未另獲核准不啟動新追蹤或實測。SJ30 仍為候選，未改正式程式或執行 Cargo，原版及 Rust 未驗證。維持 Phase 04。
+- **收尾。** 22:50:11 確認本次主機與保活程序均已退出，另由 tasklist 複核（process-end.log）。git diff --check 通過。harness-validator retrospective --strict 退出 1，既有四項未追蹤內容 OUTSIDE_APPROVAL，無完工宣告。追蹤差異僅本檔，未通過完工關卡。
