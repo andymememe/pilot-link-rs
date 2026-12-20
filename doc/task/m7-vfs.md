@@ -329,3 +329,10 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 ### Phase 04　SJ30 舊式連線查詢
 
 2026-12-20 增量前 `1f0d83d`。13:05:51 `py -u visor.py wait`、visor1.log。上輪裝置仍在，未另按。c2/03 收 02 00 00 01 02 02，唯一 HotSync 為埠 2（82/02），c2/01 收 01 00，82 首讀 6 bytes 符合 NET 標頭，宣告 22 bytes。無 bulk OUT。與 04 相隔約 42 秒且先前已查過 04，不能排除時序及前次請求影響。下一步新一輪列舉直接查 03 並讀完首框。六格 UNVERIFIED。
+
+### Phase 04　SJ30 新連線 NET 喚醒
+
+2026-12-20 增量前 `6294d9b`。確認無競用程序、present 0，`py -u wake.py wait` 開始等待後使用者按一次。13:06:42 本機同目錄 wake1.log **PASS**。描述元相同。直接 c2/03 六位元組與 c2/01 兩位元組均與上次相同。bulk 82 分兩次收到 6 + 22 bytes，長度、NET 標頭與 90 01 前綴通過斷言。無須先查 04 或等 42 秒。未送 bulk OUT，掌機可自行逾時。04 的失敗原因未證實。
+
+- **Rust 建議，未實作。** 只對 054c:0066 增加匹配及 Visor 03 初始化，驗證表長、筆數、唯一功能 02 及對應 bulk 端點後查 01。保留 0144 和 TX 行為。不宜只套 Standard。usb.rs 的 Pipe::fill 與 UsbSession::handshake 可望重組並分派 NET，尚無更動上層的實證需要。直接 WinUSB 探測不等同 nusb、完整 NET 雙向交握或 DLP 通過。
+- **下一步待核准。** usbipd 目前未分享。僅在核准後重核即時 BUSID、唯一 054c:0066、無競用，單獨 bind、attach 至 PilotLinkM1，限讀 sysfs 描述元與 usbfs 存取檢查，結束 detach、unbind，複核 Windows 回復及分享狀態。分享會持續至取消，轉接期間 Windows 無法使用。不同步、不碰資料庫或卡。尚缺兩平台完整傳輸、專用相容空卡及第三機確認，六格 UNVERIFIED，Phase 05、06 未開始。僅文件與本機探測，未跑 Cargo 或里程碑驗收。
