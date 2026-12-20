@@ -310,3 +310,14 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 - **取檔失敗。** 相對 diag-rmh41ndy 尾段請求、回報、實收均 1，本次前兩段各 65536 bytes 正確。0x14 請求 2，收到請求 ACK、成功回覆 `c7 01 00 00 20 04 00 00 00 01`，主機 ACK 回覆長度 10。其後未見任何掌機框，故資料實收 0，PADP 資料總長未知。與 short-3pvyswh3 合成重播多收到 1 byte 資料的情況不同。
 - 由主機轉送時間戳計，ACK 後 32.032 秒首送 0x15，18.020 秒內共送 10 次 VFSFileClose，均無 ACK 或回覆，未送 EndOfSync。沿用 check-m130.py 解析，與基準同樣略過 CMP 前一筆 type 3 CRC 異常。掌機方向 141 個 PADP DATA 均有匹配 ACK，主機方向 23 個僅前 13 個獲確認。退出 0，封包重組及主機檔案均逐位元組符合基準前 131072 bytes，缺尾端 0x00。
 - 主機已關埠。掌機畫面及復原狀態待確認。 僅能確認主機觀測到的缺框，無法判定原因。未再次連線或複核卡內容，不替換完整基準。維持 Phase 04，六格仍為 `UNVERIFIED`。
+
+### Phase 04　SJ30 Windows USB 識別與驅動
+
+2026-12-20 增量前 `60e5e12`，保留四項未追蹤內容，只提交本檔。使用者告知另一工作階段已修復驅動。沿用其接線與設定，無卡，未變更驅動或 Rust。
+
+- **列舉 PASS。** sj30-pnp.txt 與 Kernel-PnP 9589、9592 對應描述元失敗，依 [Microsoft 列舉說明](https://learn.microsoft.com/windows-hardware/drivers/usbcon/case-study--troubleshooting-an-unknown-usb-device-by-using-etw-and-netmon) 當時尚無可匹配 Sony 功能驅動的 ID。AMD、ASMedia 控制器現況 OK。9593、9594 在 12:47:48 已見 054c:0066，早於 SetupAPI 12:56:50 的 DiInstallDevice。無法歸因於後來的 WinUSB 繫結。線材、接觸、供電、控制器時序及裝置端暫態均未排除，不重試舊埠。
+- **WinUSB PASS。** 本機 `target/m7-vfs/sj30-p4mqalci/`，檢查未見競用同步程序後 `py -u probe.py wait` 等待 180 秒，使用者按一次。probe1.log 13:03:00，WinUsb_Initialize、GetDescriptor 成功，CIM OK、Problem 0、WINUSB。Device 18 bytes，USB 1.00，054c:0066，bcdDevice 1.00，裝置類別 00，EP0 16，無序號索引。Configuration 46 bytes，值 1，c0，自供電，宣告匯流排 2 mA。唯一介面 0 alt 0，ff/00/00，bulk IN/OUT 81/01 各 16 bytes、82/02 各 64 bytes。未傳送 DLP。
+- [Sony 規格](https://www.sony.jp/products/Consumer/PEG/PEG-SJ30/spec.html)列 USB HotSync 線、98 SE/Me/2000/XP，原廠專用 x64 INF 及簽章未證實。本機兩份 PalmUSBD 6.0.2.0 INF 列 0066，CAT 為 Microsoft Windows Hardware Compatibility Publisher Valid，未見同目錄 SYS。Aceeca oem10.inf 6.0.1.0 Sony NTamd64 明列 0066，CAT、SYS 為 Aceeca International Valid。簽章不保證本機可載入或與傳統同步相容。均未試用。
+- **保留現況。** 登錄指向 oem210.inf（RKPalmUSB 1.0.0.0 NTamd64），與[上游 INF](https://github.com/ronenkr/RKPalmUSB/blob/main/driver/PalmWinUSB.inf)同樣僅列 0830 的五個 PID，無 054c，不能假設換埠會自動匹配。Get-AuthenticodeSignature 顯示 winusb.sys 為 Microsoft Windows Valid，PalmWinUSB.cat 為本機信任的 RKPalmUSB Dev Valid，非 Microsoft 發行，CAT SHA-256 `BED4BA7A450811287AB83AE829AE9DA7583FF50C1E1AE80A26F32C1FBA6DC2E0`，未取得獨立發行摘要。[Zadig](https://zadig.akeo.ie/) 可裝 WinUSB、libusbK、libusb-win32，後兩者無 nusb 相容證據。
+- 若失效再請核准。先記錄實例與原 INF、匯出第三方套件，僅考慮精確匹配、有可信簽章及可核摘要的 x64 INF 配 [Windows 內建 WinUSB](https://learn.microsoft.com/windows-hardware/drivers/usbcon/automatic-installation-of-winusb)。裝置管理員只對該實例更新，無相符套件即停。重查服務、問題碼及描述元。舊 HotSync 可能失去介面，回復時另經核准只對該實例回復驅動或選回原套件，不全域刪除共用 INF。
+- PilotLinkM1 原版 usb.c:656 匹配且無 Sony 特殊旗標，但 .libs 為 linuxusb.o，ldd 無 libusb，WSL 核心啟用 VHCI、未啟用 [visor](https://github.com/torvalds/linux/blob/master/drivers/usb/serial/visor.h)，亦無 lsusb。須另驗 libusb 建置與 usbfs 權限。未做 [usbipd 分享或轉接](https://learn.microsoft.com/windows/wsl/connect-usb)。Graphify 本機圖譜與 usb.rs 確認兩平台 Rust 均會在 profile 排除 0066。下一步查連線資訊與首個入站訊框。第三機及專用卡待確認，六格 UNVERIFIED，維持 Phase 04。
