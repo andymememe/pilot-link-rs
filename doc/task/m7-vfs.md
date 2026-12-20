@@ -249,3 +249,12 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 - 獨立 PTY 重播 diag-rmh41ndy，核對每組主機輸出、ACK、關檔與 EndOfSync。各用新目錄和已核准的 m130 sample.bin 隔離函式庫。control-cskr5ux1 原請求、DLP、資料均為 1，立即關檔，131073 bytes，**沒有短讀**。
 - short-3pvyswh3 改用既有 `/tmp/tmp.4ycispOKxJ/short`（short.c 與原版僅 pilot-xfer.c:783 尾段請求加 1 不同）。確認交易 0x14 請求 2，回報和資料保持 1。主機 ACK 後 32.032 秒才送 0x15，僅留下正確前綴 131072 bytes。extra-dq0kc2x9 相對 short 只把 PADP 資料改為 2（附加 0xa5，同步調整長度、校驗和預期 ACK），立即關檔並寫入 131074 bytes，含額外位元組。三次均退出 0。
 - `libpisock/dlp.c:4154` 固定 PADP 編號後執行請求，迴圈從請求量扣除 pi_read 結果，未用回覆計數。若最後一次讀取失敗會回負值，pilot-xfer.c:782 於寫入前跳出。padp.c 首段等待 30+2 秒與觀測相符。這驗證主機行為，不能推定 m130 短讀時的資料框，亦不替換實機基準。下一步複核 NetSync，六格仍 `UNVERIFIED`。
+
+### Phase 04　T615C NetSync 短讀重現
+
+2026-12-20，增量前 `56442d8`。既有 snet、sshort 兩份 trace 及產物均已複核。舊追蹤未含 select，標頭之後的 256-byte recvfrom 是下個命令清空輸入（inet.c:438）。EAGAIN 只能說明當時無資料。為區分未讀到內容與讀到部分內容，增加等待系統呼叫及計時，收到資料或等候逾時即判讀。
+
+- 本機 `target/m7-vfs/offline-p04-qKHTHtzM/`。PilotLinkM1 執行 `bash lab.sh`，獨立 Chromium、CloudpilotEmu 2.3.0 與代理均限回環，Windows 以既有 verification/node_modules 和首批測試快照執行 `node net.cjs`。T615C／4.1 匯入 p04/sony.img 的 card.img 副本並插卡，確認 M7CARD，選 HotSync Modem。依序執行 `bash net.sh control`、`bash net.sh short`，原版及只改尾讀請求的既有 short 共用原版函式庫。strace 加 -tt -T、pselect6 等，外限 48 秒。重跑用新目錄，勿沿用 done 旗標。代理與瀏覽器均已結束，兩映像雜湊仍為 725c5652…b6356。
+- 新舊四份追蹤的 0x09、0x4a 各有 64 個同編號 1024-byte 資料框。net-control-mWWGZRwm 交易 0x8b 請求、回報、NET 長度皆 1，讀到 00，0x8d 關檔。131073 bytes，SHA-256 與來源一致。
+- net-short-EpukJque 交易 0x8b 請求 2、DLP 回報 1、NET 宣告 2。12:26:10.287386 收到標頭，緊接著對同 socket 的 pselect6 等待 30.030157 秒回 0（Timeout），再清空輸入得到 EAGAIN。0x8c 關檔、0xff 結束成功。只保留正確前綴 131072 bytes。兩次退出 0，與舊產物各自相同。
+- 這次確認主機在期限內沒有可讀的框內容。無法據此判定客體與代理各自送出多少、是否補位，或推廣至 Tungsten C。net.c:407 的一般接收路徑每收完一個資料框才推進編號，未收完的框不計。下一步核對 Rust 邊界和失敗處理。模擬器結果不抵實機，六格仍 `UNVERIFIED`。
