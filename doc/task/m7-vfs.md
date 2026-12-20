@@ -6,13 +6,13 @@
 
 ### 接手時先確認
 
-1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次實測前本機及 origin 均為 `a68d417`。本次僅更新 `doc/task/m7-vfs.md`，交接提交後以實際 HEAD 為準。
+1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次盤點前本機及 origin 均為 `bddd4b5`。本次僅更新 `doc/task/m7-vfs.md`，交接提交後以實際 HEAD 為準。
 2. 保留未追蹤的 `.codex-attachments/`、`AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md`，以及已忽略的 `graphify-out/`、`target/`。照片、ROM、快照、私人資料、封包和本機實驗副本不提交。先前 m130 交接時已確認沒有進行中的 Windows 轉送或 WSL pilot-xfer 程序，COM8 已釋放，SD 卡已從 Windows 安全退出。
 3. 本次先複核下表 SJ30 紀錄，不重跑 m130、T615C 或其他機型。大型紀錄與封包用 Context Mode 分析。跨模組分析依 AGENTS.md 使用 Graphify，優先重用本機圖譜，再對照原始碼。每個可驗證增量更新本檔並提交推送。未經核准不改傳輸架構、矩陣或驗收條件。
 
 ### SJ30 下一次工作範圍
 
-**三筆單次轉接與一次 Windows 延遲對照授權均已用完。** 下次先離線評估如何觀察 USB/IP 轉接期間的請求與完成狀態。Linux 控制讀取已通過，NET 首框仍受阻。取得使用者明確核准前，不執行 bind、attach、介面 claim 或實機查詢。不要因歷史段落仍寫「未取得 VID/PID」而重跑早期測試。
+**三筆單次轉接與一次 Windows 延遲對照授權均已用完。** 離線追蹤盤點已完成，見文末。先待核准無裝置追蹤預檢，實機須另取得單次授權。Linux 控制讀取已通過，NET 首框仍受阻。取得使用者明確核准前，不執行 bind、attach、介面 claim 或實機查詢。不要因歷史段落仍寫「未取得 VID/PID」而重跑早期測試。
 
 本機證據在 `target/m7-vfs/sj30-p4mqalci/`。下表可離線複核，不必執行探測腳本。缺檔先記為 `UNVERIFIED`，不可用推測補值。
 
@@ -405,3 +405,24 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 - **NET PASS。** 4015.302 ms、4021.424 ms 開始兩次 0x82 讀取，每次緩衝 64 bytes、上限 5000 ms。先收 6 bytes 標頭（類型 01、交易 ID 255、宣告 22），再收 22 bytes、開頭符合 90 01，共 28 bytes。分段及可核對欄位與原生即時案例一致。22:01:11 WinUsb_Free 及 CloseHandle 成功，退出 0，stderr 空。事後 state 無分享或附加。無 UAC、bind、attach、bulk OUT、DLP 或資料庫操作。
 - **判讀。** Windows 開啟 WinUSB 並核對描述元後等待，Linux 則在約 4 秒內經過分享、轉接及重新列舉。偵測起點也分別為裝置介面與 usbipd state。這段延遲在 Windows 未重現逾時，仍無法排除轉接期間的裝置狀態變化或其他時序差異，不能判定 USB/IP 遺失封包。建議先離線盤點現有主機追蹤能力，評估能否限定 SJ30 並區分 82 請求提交、完成或取消。另獲核准前不做任何實機重測。維持 Phase 04，SJ30 仍為候選，雙向交握、原版及 Rust 均未驗證，未改正式程式或執行 Cargo。
 - **範圍檢查。** git diff --check 通過。harness-validator retrospective --strict 退出 1，四項既有未追蹤內容仍觸發 OUTSIDE_APPROVAL，無完工宣告。追蹤差異僅本檔，未通過完工關卡。
+
+### Phase 04　SJ30 Bulk IN 追蹤能力離線盤點（2026-12-20）
+
+增量前 `bddd4b5`，只更新本檔，保留四項既有未追蹤內容。本機 `target/m7-vfs/sj30-trace-somrimaw/` 記錄命令、時間、輸出及退出碼。只讀本機配置、事件範本、既有紀錄及核心型別。未啟動追蹤、掛載檔案系統、載入探針、停止服務、安裝套件或轉接。先前 5 秒逾時後的 unlink、-104 無法單獨證明是 82 的同一筆請求。
+
+| 層次 | 現有證據 | 能否只收 SJ30 並判別事件 |
+|---|---|---|
+| Windows ETW | logman、tracerpt、wevtutil、WPR 可用。Get-WinEvent 及 wevtutil gp 核對 UCX 6/16 的端點位址與 PipeHandle、26 Start、27 Stop 的 IRP/URB、長度與狀態。USBHUB3 具身分欄位。見 win、templates、UCX、USBHUB3、USBPORT 各 log。 | 可評估以 HeadersBusTrace 配合裝置與端點事件事後關聯。未證實可在收集前依 VID/PID 和端點限定，亦未證實目標經過該提供者。Stop 的取消狀態與獨立取消請求有別。USBPORT 102 CANCEL 不能直接套用至 UCX。暫不做全機擷取。 |
+| usbipd-win 5.3.0 | attach --help 僅提供裝置選擇等選項。server --help 列出獨立伺服器 Trace 等級，目前服務正在執行。上次實測時段的 Application 僅見 ConnectedClient 1/2 取得與釋放。見 attach、server、modules 各 log。 | BUSID 選擇轉接目標，不能據此推定日誌只含該裝置。未驗證 Trace 有每筆 SUBMIT、回覆及 UNLINK。PktMon 的 IP/連接埠篩選也不能直接限定 82。未切換服務。 |
+| PilotLinkM1 | 5.15.153.1-microsoft-standard-WSL2，USB_MON、USBIP_DEBUG 未啟用，無 usbmon 節點。tracefs 可用但未掛載。KPROBE_EVENTS 啟用。見 linux、tracefs、config、scope、completion、devio、btf-fields、btf-completion 各 log。 | 已從 kallsyms 及 BTF 核對下列函式與 URB 型別。可設計記錄前過濾，實際掛接、欄位取值、篩選效果與完整性均 UNVERIFIED。掛接點屬共用核心，其他裝置呼叫也可能經過探針。 |
+
+初查 linux.log 使用 sh 的大括號路徑失敗，已由 tracefs.log 及 config.log 分別查實目錄及掛載狀態。logman 的說明命令退出 1，僅參考其使用文字，提供者與事件欄位另由查詢確認。
+
+**建議方案，尚未核准。** 先經授權在無 SJ30、無轉接時預檢。僅在私有掛載命名空間暫掛 tracefs，使用獨立追蹤實例與唯一探針群組。先核對核心版本、BTF、可掛接性及停用狀態下的事件格式與過濾式讀回。以合成欄位測試錯誤裝置、端點與取消後完成，不據此宣稱核心實測成功。核對既有追蹤未變、撤除本次探針與實例並卸載。若不能隔離記錄、需變更安全設定或清理不可確認，即停。
+
+**下一次單變因實機提案。** 若另獲一次授權，唯一變因是增加 WSL 核心事件觀察。沿用成功轉接的保活、無卡接線、即時 BUSID、180 秒等待、相同 usbfs 同步讀取、03、01、82、64 bytes 緩衝與 5 秒上限，無額外等待。預先準備停用的探針，核對唯一裝置後依實際 Linux busnum、devnum、054c:0066、bulk、端點 82 設定每個事件的記錄過濾，讀回無誤才啟用。記錄偵測至首讀耗時與追蹤遺失計數，只留時間、請求關聯碼、長度與狀態等中繼資料。不得讀取傳輸緩衝。若無法限縮、異常或逾時即停，不重試，不送 OUT。所有出口停用並清除本次追蹤、釋放介面與控制代碼、detach、依 GUID unbind 並確認 Windows 及 Linux 回復。
+
+- 同一 URB 進入 vhci_urb_enqueue 表示曾嘗試提交到虛擬控制器。usb_hcd_unlink_urb 或 vhci_urb_dequeue 表示請求取消。usbfs_blocking_completion 的 status 和 actual_length 判別成功、有錯或取消後完成。以 URB 關聯碼及時間順序區分重用，取消與完成可能先後出現。不可只依程序 PID 過濾。
+- 假設 Linux 已提交，直到 5 秒才取消。若同筆先入列再取消、最終回報取消且無有效長度，支持此路徑。若先有成功完成及正長度，對照 usbfs 回傳。缺事件或有遺失時維持 UNVERIFIED。即使觀察到入列也不能證明 Windows 已收到或掌機已回覆。
+- 未修改正式程式，未執行 Cargo 或實機測試。SJ30 仍為候選，維持 Phase 04，六格 UNVERIFIED。
+- **文件核對。** git diff --check 通過。harness-validator retrospective --strict 退出 1，仍為四項既有未追蹤內容 OUTSIDE_APPROVAL 及無完工宣告。人工核對僅本檔有追蹤差異，未通過完工關卡。
