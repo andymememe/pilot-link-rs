@@ -2,7 +2,7 @@
 
 ## 實機交接
 
-**2026-12-20　M7 第二批停在 Phase 04。** 已完成離線複核、Serial 合成短讀、T615C 逾時重現及 Rust 工作階段評估。m130 兩平台連線已通過。使用者先另請 Agent 調查 SJ30 的 Windows USB 識別及驅動安裝方式，見文末「SJ30 USB 調查交接」。m130 實機短讀對照尚未核准或執行。六格整體驗證仍為 `UNVERIFIED`，未開始 Phase 05、06。
+**2026-12-20　M7 第二批停在 Phase 04。** 已完成離線複核、Serial 合成短讀、T615C 逾時重現及 Rust 工作階段評估。m130 兩平台連線已通過。使用者先另請 Agent 調查 SJ30 的 Windows USB 識別及驅動安裝方式，見「SJ30 USB 調查交接」。m130 已做一次實機短讀對照，詳見文末。六格整體驗證仍為 `UNVERIFIED`，未開始 Phase 05、06。
 
 ### 接手時先確認
 
@@ -14,11 +14,11 @@
 
 | 項目 | 已有證據 | 接手後要確認的事項 |
 |---|---|---|
-| Palm m130／OS 4.1.2，RS-232＋SD | Debian 13.8 WSL2 PilotLinkM1 經 Windows COM8 原樣轉送，卡根與 PALM、兩種取檔、重連、來源複核均有證據。Windows 原生 COM8 獨立 CMP、DLP 1.2、EndOfSync 通過。 | 兩平台連線證據已齊。Windows 引用 Linux 同條件原版及核准例外，勿重跑既有基準。實機短讀仍未知，兩格 Rust VFS 待驗證。 |
+| Palm m130／OS 4.1.2，RS-232＋SD | Debian 13.8 WSL2 PilotLinkM1 經 Windows COM8 原樣轉送，卡根與 PALM、兩種取檔、重連、來源複核均有證據。Windows 原生 COM8 獨立 CMP、DLP 1.2、EndOfSync 通過。 | 兩平台連線證據已齊。Windows 引用 Linux 同條件原版及核准例外，勿重跑既有基準。實機短讀未收到資料框，兩格 Rust VFS 待驗證。 |
 | Tungsten C，Wi-Fi NetSync＋SD | [使用者指示暫跳過](#tungsten-c-無線網路硬體限制)。現有 AP 不支援所需的舊式 Wi-Fi 與加密。 | 兩格保留 `UNVERIFIED`。目前不要求架設 AP、降低網路安全或重測。 |
 | 第三台實機 | PEG-SJ30／OS 4.1 機型已確認，仍為候選。USB 兩個埠均在要求描述元時失敗。尚無確認可用的專用測試卡。 | 先取得可辨識的 USB 連線與專用 Memory Stick，再核實兩平台相容性。選定前先確認方案。暫停 S320 Serial、Treo 650 替代排查。 |
 
-**短讀證據的界線。** m130 實機尾段 1/1，僅 PTY 證實主機遇到 2/1 的行為。T615C 新追蹤證實 NET 宣告 2 後主機等待 30 秒逾時。兩者均不能代替實機短讀。尚未核准更改架構。
+**短讀證據的界線。** m130 實機尾段請求 2、回報 1，主機未收到後續資料框。僅 PTY 合成對照收到 1 byte。T615C 新追蹤證實 NET 宣告 2 後主機等待 30 秒逾時。尚未核准更改架構。
 
 **進入 Phase 05 的門檻。** 依[核准計畫](../milestone/m7-vfs.md#實作計畫)，每格須有可重現基準，兩平台分別證實可連線，兩種傳輸的可行性須有證據。暫跳過 Wi-Fi 不等於移除兩格，模擬器回歸也不抵實機格數。條件不足時留在 Phase 04，提出證據與調整方案再等待確認。Rust CLI 實作、完整發行版矩陣與里程碑驗收屬後續階段。
 
@@ -301,3 +301,12 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 - **先查識別失敗。** 沿用上節兩埠對照。先查現有 PnP、SetupAPI 紀錄及官方資料。若有新的單變因對照，再安排無卡被動識別。記錄 HotSync 期間真實 VID/PID、介面、狀態碼和目前繫結的驅動，省略序號。若仍只有描述元錯誤，停止驅動繫結，列出可區分原因的下一個檢查。
 - **再評估驅動。** 分開核對 Sony／Palm Desktop 同步、原版 pilot-link 與 Rust nusb 所需的介面及驅動。以實測 ID 比對 C 裝置表與 `src/protocol/usb.rs`。提出適用版本、可信來源、簽章、影響、回復及驗證方法，待使用者確認後才變更主機。保留 Windows 與 PilotLinkM1 各自的證據缺口。
 - **交回條件。** 回報已確認的識別結果、仍受阻的層級與下一步。即使能辨識 USB，也須另證明兩平台連線、取得專用測試卡並確認第三台方案。此調查不變更矩陣、架構、驗收或 Phase 05 門檻。私人卡、資料庫及原始裝置紀錄不納入提交。
+
+### Phase 04　m130 實機短讀對照
+
+2026-12-20，增量前 `559df66`，沿用分支及四項未追蹤內容，僅提交本檔。使用者授權一次，確認原底座、SanDisk 16 MB 測試卡和 Local → Direct Serial。重核 AX99100 COM8、轉送程序及既有 `check-m130.py` 基準通過。m130／4.1.2，PilotLinkM1，9600 baud。本機 `target/m7-vfs/m130-serial-jjs8ig01/real-short-0iu0jfvu/` 保留 trace、times、result.log、exit 及輸出檔。
+
+- 沿用 diagnostic.py 轉送，在記憶體加單調時間戳及獨立目錄，執行 `LD_LIBRARY_PATH=/tmp/m130-padp-jZscHg/source/libpisock/.libs PILOTRATE=9600 /tmp/tmp.4ycispOKxJ/short -p serial:/dev/pts/1 -D /card1/PALM -f sample.bin`。ldd 確認隔離函式庫摘要開頭 4da90d13。short.c 與基準來源差異僅尾段請求加 1。
+- **取檔失敗。** 相對 diag-rmh41ndy 尾段請求、回報、實收均 1，本次前兩段各 65536 bytes 正確。0x14 請求 2，收到請求 ACK、成功回覆 `c7 01 00 00 20 04 00 00 00 01`，主機 ACK 回覆長度 10。其後未見任何掌機框，故資料實收 0，PADP 資料總長未知。與 short-3pvyswh3 合成重播多收到 1 byte 資料的情況不同。
+- 由主機轉送時間戳計，ACK 後 32.032 秒首送 0x15，18.020 秒內共送 10 次 VFSFileClose，均無 ACK 或回覆，未送 EndOfSync。沿用 check-m130.py 解析，與基準同樣略過 CMP 前一筆 type 3 CRC 異常。掌機方向 141 個 PADP DATA 均有匹配 ACK，主機方向 23 個僅前 13 個獲確認。退出 0，封包重組及主機檔案均逐位元組符合基準前 131072 bytes，缺尾端 0x00。
+- 主機已關埠。掌機畫面及復原狀態待確認。 僅能確認主機觀測到的缺框，無法判定原因。未再次連線或複核卡內容，不替換完整基準。維持 Phase 04，六格仍為 `UNVERIFIED`。
