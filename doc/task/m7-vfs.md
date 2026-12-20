@@ -2,17 +2,17 @@
 
 ## 實機交接
 
-**2026-12-20　M7 第二批停在 Phase 04。** SJ30 已通過 Windows WinUSB 入站喚醒及 WSL2 描述元比對。Linux 已 claim 並取得相同的 03、01 回覆，首次 82 讀取逾時，回復成功。Windows 原生延遲約 4 秒仍收到完整首框。第二次核心追蹤實測取得同筆 82 請求的入列、取消與完成事件，約 5 秒後取消，實收 0 bytes。授權已用完，見文末。m130 兩平台連線、實機短讀及 T615C 逾時已蒐證，詳見「Phase 04　m130 實機短讀對照」等歷史段落。六格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
+**2026-12-20　M7 第二批停在 Phase 04。** SJ30 的 Linux 實機測試已核准移除，停止 WSL2 排查。改走 A，Windows 原生 WinUSB 雙向 NET 交握與唯讀系統資訊。五格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
 
 ### 接手時先確認
 
-1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次實測前本機及 origin 均為 `8494eb1`。本次僅更新 `doc/task/m7-vfs.md`，交接提交後以實際 HEAD 為準。
+1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次矩陣調整前本機及 origin 均為 `fa1dedf`。本次更新計畫、交接及本機 status.md，交接提交後以實際 HEAD 為準。
 2. 保留未追蹤的 `.codex-attachments/`、`AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md`，以及已忽略的 `graphify-out/`、`target/`。照片、ROM、快照、私人資料、封包和本機實驗副本不提交。先前 m130 交接時已確認沒有進行中的 Windows 轉送或 WSL pilot-xfer 程序，COM8 已釋放，SD 卡已從 Windows 安全退出。
 3. 本次先複核下表 SJ30 紀錄，不重跑 m130、T615C 或其他機型。大型紀錄與封包用 Context Mode 分析。跨模組分析依 AGENTS.md 使用 Graphify，優先重用本機圖譜，再對照原始碼。每個可驗證增量更新本檔並提交推送。未經核准不改傳輸架構、矩陣或驗收條件。
 
 ### SJ30 下一次工作範圍
 
-**既有單次授權均已用完，包括兩次核心追蹤實測。** 第一次未出現正確身分，第二次已取得 Linux 端追蹤並完整解除轉接。下一步先離線評估能否限定 SJ30，在 Windows 或 USB/IP 層關聯同一筆請求，見文末。不直接重跑舊目錄。未另獲核准前不執行轉接、追蹤、介面 claim 或實機查詢。
+**只做 Windows 原生 USB。** 使用者選定 A，依序核對 03、01 及 82 喚醒，使用 02 傳送 NET 交握、ReadSysInfo 和 EndOfSync。無卡、不讀私人資料庫、不列庫、不備份、不改正式程式。下列 Linux 方案與舊授權均為歷史紀錄，不再執行。
 
 本機證據在 `target/m7-vfs/sj30-p4mqalci/`。下表可離線複核，不必執行探測腳本。缺檔先記為 `UNVERIFIED`，不可用推測補值。
 
@@ -37,11 +37,11 @@
 |---|---|---|
 | Palm m130／OS 4.1.2，RS-232＋SD | Debian 13.8 WSL2 PilotLinkM1 經 Windows COM8 原樣轉送，卡根與 PALM、兩種取檔、重連、來源複核均有證據。Windows 原生 COM8 獨立 CMP、DLP 1.2、EndOfSync 通過。 | 兩平台連線證據已齊。Windows 引用 Linux 同條件原版及核准例外，勿重跑既有基準。實機短讀未收到資料框，兩格 Rust VFS 待驗證。 |
 | Tungsten C，Wi-Fi NetSync＋SD | [使用者指示暫跳過](#tungsten-c-無線網路硬體限制)。現有 AP 不支援所需的舊式 Wi-Fi 與加密。 | 兩格保留 `UNVERIFIED`。目前不要求架設 AP、降低網路安全或重測。 |
-| 第三台實機 | PEG-SJ30／OS 4.1 仍為候選。Windows 已收到 NET 喚醒框，WSL2 控制讀取成功、82 逾時。 | 仍缺 Linux 入站、兩平台完整連線、專用相容空卡及第三機方案確認。暫停 S320 Serial、Treo 650 替代排查。 |
+| 第三台實機 | PEG-SJ30／OS 4.1 仍為候選。Windows 已收到 NET 喚醒框，WSL2 控制讀取成功、82 逾時。 | 僅保留 Windows，仍缺雙向交握、專用相容空卡及第三機方案確認。暫停 S320 Serial、Treo 650 替代排查。 |
 
 **短讀證據的界線。** m130 實機尾段請求 2、回報 1，主機未收到後續資料框。僅 PTY 合成對照收到 1 byte。T615C 新追蹤證實 NET 宣告 2 後主機等待 30 秒逾時。尚未核准更改架構。
 
-**進入 Phase 05 的門檻。** 依[核准計畫](../milestone/m7-vfs.md#實作計畫)，每格須有可重現基準，兩平台分別證實可連線，兩種傳輸的可行性須有證據。暫跳過 Wi-Fi 不等於移除兩格，模擬器回歸也不抵實機格數。條件不足時留在 Phase 04，提出證據與調整方案再等待確認。Rust CLI 實作、完整發行版矩陣與里程碑驗收屬後續階段。
+**進入 Phase 05 的門檻。** 依[核准計畫](../milestone/m7-vfs.md#實作計畫)，五個必要格各須有可重現基準，在各自保留的平台證實可連線，兩種傳輸的可行性須有證據。暫跳過 Wi-Fi 不等於移除兩格，模擬器回歸也不抵實機格數。條件不足時留在 Phase 04，提出證據與調整方案再等待確認。Rust CLI 實作、完整發行版矩陣與里程碑驗收屬後續階段。
 
 ### 本機證據與重跑方式
 
@@ -483,3 +483,8 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 - **回復 PASS。** release 介面、停止追蹤、停用及反序移除四項探針、移除實例、核對原狀、卸載成功。檔案由 with 關閉。detach、依本次 GUID unbind 皆退出 0，22:45:29.838 recovery PASS。post-state、post-win、post-linux 各 log 複核無分享或附加、Not shared、WINUSB OK、Problem 0、Linux 僅根集線器，無 tracefs/debugfs 掛載。未送 bulk OUT 或進行 DLP、資料庫與卡片操作。
 - **建議。** 先離線確認是否能在 USB/IP 連線或 Windows 端限定本次裝置，關聯 82 提交、回覆與取消，避免全機擷取。未另獲核准不啟動新追蹤或實測。SJ30 仍為候選，未改正式程式或執行 Cargo，原版及 Rust 未驗證。維持 Phase 04。
 - **收尾。** 22:50:11 確認本次主機與保活程序均已退出，另由 tasklist 複核（process-end.log）。git diff --check 通過。harness-validator retrospective --strict 退出 1，既有四項未追蹤內容 OUTSIDE_APPROVAL，無完工宣告。追蹤差異僅本檔，未通過完工關卡。
+
+### Phase 04　使用者核准 SJ30 改走 Windows 並移除 Linux 實機格（2026-12-20）
+
+增量前 `fa1dedf`。依使用者決定，將 WSL2 入站逾時記入本機 status.md 的 Hardware Limitation。原生 Linux 未驗證，未認定為掌機故障。移除 SJ30 的 Linux 實機測試，不再追查 USB/IP。更新本檔與核准計畫，保留四項未追蹤內容。m130、Tungsten C 各兩格，SJ30 Windows 一格。維持其他驗收要求及 Phase 04。下一步依 A 使用 Windows WinUSB，僅驗證 NET 交握、ReadSysInfo 與正常收尾。
+規劃核對：harness-validator planning --strict 檢查三份 Markdown 路徑及計畫通過。git diff --check 通過。
