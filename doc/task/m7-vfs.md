@@ -447,3 +447,10 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 - **回復 PASS。** 已反序移除四筆定義及獨立實例。探針、實例、current_tracer、tracing_on、set_event 均符合原狀。卸載成功，父命名空間無 tracefs/debugfs 掛載，前後僅見根集線器。
 - **下一步待另核准。** 建議一次 Linux 入站對照，唯一新增 WSL 核心觀察。先離線驗證整合腳本與失敗清理，保活、等待與 USB 轉接流程沿用前次。核對唯一裝置和即時 bus/dev，於獨立實例讀回每項過濾後才啟用。探針位於共用核心，其他裝置的呼叫也可能經過探針。只記錄指定請求中繼資料，檢查遺失及追蹤增加的延遲。保持 03、01、82、每次 5 秒及一框即停，對照同筆 URB 入列、取消及完成，異常不重試。所有出口解除追蹤並核對基準、釋放介面、解除本次轉接與分享、確認 Windows 回復。不送 bulk OUT，不進行 DLP。六格 UNVERIFIED，維持 Phase 04。
 - **文件檢查。** git diff --check 通過。harness-validator retrospective --strict 退出 1，四項既有未追蹤內容 OUTSIDE_APPROVAL，無完工宣告。人工核對僅本檔有追蹤差異，未通過完工關卡。
+
+### Phase 04　SJ30 核心追蹤與入站離線整合（2026-12-20）
+
+增量前 `b6bef2a`，僅更新本檔，保留四項未追蹤內容。使用者核准本次工作一次 Linux 入站核心追蹤與完整回復。新本機目錄 `target/m7-vfs/sj30-live-bc6ch142/`。若中斷先查 once.lock、live.log、live.err、分享及程序狀態，不得重跑已使用的授權。
+
+- **離線 PASS。** `python -I dry.py` 11 例、WSL `python3 -I -u - test` 以 inbound.py 為 stdin 14 例、`python -I host.py preflight` 通過。sim.py 在暫存目錄模擬 tracefs，沿用實際事件格式，前兩次替身缺少 CPU 統計及 glob 迭代器，修正後 sim3.log 退出 0。正常入站、逾時取消、過濾不符、啟用失敗、事件遺失、非目標事件六例均按預期停止及清理。
+- **待單次實測。** 唯一新增 WSL 核心觀察。核對即時目標後才啟用，觀察同筆 URB 能否入列、是否在約 5 秒後取消及完成。原讀取順序、時間上限、無卡及不送 OUT 等限制不變。未更改正式程式，維持 Phase 04。
