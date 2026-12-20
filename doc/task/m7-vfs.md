@@ -345,3 +345,12 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 - **回復 PASS。** 無附加客戶端，依該筆分享 GUID 執行 unbind 退出 0。13:10:23 已無分享，13:10:25 Windows OK WINUSB。另以 usbipd list 確認 Not shared，CIM 確認 Problem 0，WSL sysfs 只見根集線器。無變更功能驅動、同步或資料存取。
 - **僅主機端對照。** 事後 PilotLinkM1 為 Stopped。重跑預檢後以 wsl --list --running --quiet 觀察，0 秒運行、16 及 34 秒均停止。僅加 wsl -d PilotLinkM1 -- sleep 40 時第 34 秒仍運行，程序自然退出 0。原轉接距預檢約 34 秒，發行版閒置退出為可驗假設，缺原失敗當下狀態與 stderr，根因未定。
 - 一次授權已用完。若另獲批准，維持相同接線及流程，只增加有期限的 WSL 保活，轉接前核對運行狀態，保存 stdout、stderr 及退出碼。一次即停，按實際狀態 detach、unbind 並複核。維持 Phase 04 及六格 UNVERIFIED，未改 Rust 或進行 Cargo 與驗收。
+
+### Phase 04　SJ30 保持 WSL2 運行後轉接成功
+
+2026-12-20，增量前 `98db15c`。使用者核准再一次，僅更新本檔，四項未追蹤內容保留。首次 UAC 取消時程序未啟動、紀錄為空，無分享。使用者就緒後啟動本機 `target/m7-vfs/sj30-p4mqalci/transfer2.ps1`，沿用 check.py，結果見 transfer2.log。維持原接線及無卡條件，增加 `wsl -d PilotLinkM1 -- sleep 240` 保活及轉接診斷。
+
+- **轉接 PASS。** 13:18:22 主機就緒後按一次。13:18:52 唯一 054c:0066，9-1、WINUSB OK，bind 退出 0，確認 PilotLinkM1 及保活程序運行。13:18:54 `usbipd attach --wsl PilotLinkM1 --busid 9-1` 退出 0，stdout 空，stderr 僅資訊。usbipd 提醒轉接期間所有 WSL2 發行版均可見，實測限 PilotLinkM1。結果支持前次等待期間閒置退出的假設，無法追認前次確切失敗原因。
+- **Linux 描述元 PASS。** 13:18:55 sysfs 與 usbfs 唯讀各取得 64 bytes，Device 18 與 Configuration 46 逐位元組符合 Windows wake1.log。介面 0 未繫結核心驅動，usbfs 0664，uid 0 讀取成功，os.access 回報可寫，未寫入。尚未驗證一般使用者、claim、控制傳輸、bulk、原版或 nusb。
+- **回復 PASS。** detach、unbind 各退出 0。13:18:58 回到 WINUSB OK，CIM Problem 0、usbipd list Not shared。另核對 state 無分享或附加，Linux 再跑 check.py pre 確認已無目標。無同步、資料庫或卡片操作，未更換功能驅動。
+- 下次若另獲轉接授權，可先在 Linux 核對 03、01 與 82 首框，區分 USB 可見性和 HotSync 傳輸。未修改 Rust、執行 Cargo 或驗收。兩平台完整交握、DLP、專用卡與第三機仍待確認。六格 UNVERIFIED，維持 Phase 04。
