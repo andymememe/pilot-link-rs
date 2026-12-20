@@ -325,3 +325,7 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 ### Phase 04　SJ30 擴充連線資訊
 
 2026-12-20 增量前 `5eb3a70`。同一接線與驅動，使用者再按一次，13:05:09 本機同目錄 `py -u init.py wait`、init1.log。描述元一致，usbipd 5.3.0 列出 054c:0066 Not shared。以 WinUSB 模擬 usb.rs Standard 的第一項控制讀取（c2/04，value、index 0，20 bytes）即 WinError 31，未到 01、bulk 或 DLP。此錯誤不足以判定 STALL。原版 usb.c 的 0066 預設亦走 generic 04，失敗會返回，無自動改用 03。linuxusb.c:90 直接開 tty，現有建置缺可用 visor，另可評估隔離建置 --enable-libusb。下一次只改用 pi-usb.h 的 Visor 03 六位元組格式，無唯一 HotSync 即停止。六格 UNVERIFIED。
+
+### Phase 04　SJ30 舊式連線查詢
+
+2026-12-20 增量前 `1f0d83d`。13:05:51 `py -u visor.py wait`、visor1.log。上輪裝置仍在，未另按。c2/03 收 02 00 00 01 02 02，唯一 HotSync 為埠 2（82/02），c2/01 收 01 00，82 首讀 6 bytes 符合 NET 標頭，宣告 22 bytes。無 bulk OUT。與 04 相隔約 42 秒且先前已查過 04，不能排除時序及前次請求影響。下一步新一輪列舉直接查 03 並讀完首框。六格 UNVERIFIED。
