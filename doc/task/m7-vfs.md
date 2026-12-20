@@ -2,7 +2,7 @@
 
 ## 實機交接
 
-**2026-12-20　M7 第二批停在 Phase 04。** SJ30 已通過 Windows WinUSB 入站喚醒及 WSL2 描述元比對。下一步只準備 Linux 入站對照，實機待核准。m130 兩平台連線、實機短讀及 T615C 逾時已蒐證，詳見「Phase 04　m130 實機短讀對照」等歷史段落。六格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
+**2026-12-20　M7 第二批停在 Phase 04。** SJ30 已通過 Windows WinUSB 入站喚醒及 WSL2 描述元比對。Linux 入站對照已完成離線自測，下一步等單次實機授權，見文末。m130 兩平台連線、實機短讀及 T615C 逾時已蒐證，詳見「Phase 04　m130 實機短讀對照」等歷史段落。六格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
 
 ### 接手時先確認
 
@@ -375,3 +375,13 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 - **Linux 描述元 PASS。** 13:18:55 sysfs 與 usbfs 唯讀各取得 64 bytes，Device 18 與 Configuration 46 逐位元組符合 Windows wake1.log。介面 0 未繫結核心驅動，usbfs 0664，uid 0 讀取成功，os.access 回報可寫，未寫入。尚未驗證一般使用者、claim、控制傳輸、bulk、原版或 nusb。
 - **回復 PASS。** detach、unbind 各退出 0。13:18:58 回到 WINUSB OK，CIM Problem 0、usbipd list Not shared。另核對 state 無分享或附加，Linux 再跑 check.py pre 確認已無目標。無同步、資料庫或卡片操作，未更換功能驅動。
 - 下次若另獲轉接授權，可先在 Linux 核對 03、01 與 82 首框，區分 USB 可見性和 HotSync 傳輸。未修改 Rust、執行 Cargo 或驗收。兩平台完整交握、DLP、專用卡與第三機仍待確認。六格 UNVERIFIED，維持 Phase 04。
+
+### Phase 04　SJ30 Linux 入站離線自測（2026-12-20）
+
+增量前本機與遠端 `codex/m7-vfs` 均為 `c7f7694`，保留四項未追蹤內容。僅更新本檔。新診斷與紀錄在本機 `target/m7-vfs/sj30-in-zoets8bo/`。未執行舊腳本或實機轉接。假設維持接線、無卡與查詢順序，換用 Linux usbfs 仍能取得埠 2 與完整 NET 首框。
+
+- **離線 PASS。** 新程式的 64 bytes 身分比對值與 wake1.log 一致。PilotLinkM1 x86_64 以系統標頭和 cc 斷言核對四個 ioctl 編號與資料指標偏移（abi.log）。`python3 -I - test` 以 inbound.py 為 stdin，14 例通過（linux-test.log）。涵蓋不同交易 ID、合併與分段、短查詢、重複埠、錯框、空讀、逾時及消失後釋放。Windows 舊紀錄只保存標頭和總長，內容開頭由 wake.py 斷言核對，不能宣稱全框逐位元組一致。
+- **主機 PASS。** `python -I dry.py` 模擬 11 例（host-test.log），涵蓋 bind、attach 及讀取失敗後清理、拒絕錯誤分享與回復失敗回報。預檢先發現 WSL shell 展開變數，再發現程序比對誤中 init(PilotLinkM…)。改用 --exec 及程序名前綴後 `python -I host.py preflight` 退出 0（preflight.log、preflight2.log、preflight3.log）。實測前仍須重查競用、身分與分享狀態。
+- **相容性。** 原版來源仍在，usb.c 的 0066 無專用旗標，generic 先查 04。現有 linuxusb.o、libpisock.so 無 libusb 相依、核心未啟用 visor。Graphify 及 usb.rs 複核 Sony 只有 0144，initialize 先查 04。可另評估 0066 專用 03 路徑與既有 NET 解析，保留 0144 及 TX 行為。
+- **實機 UNVERIFIED。** 待使用者明確核准後才可 UAC 執行 `python -I host.py once`。保活 300 秒，READY 後等 180 秒，每次 USB 讀取限 5 秒，首框或任何異常即停，核對清理與回復。未改正式程式、未跑 Cargo。雙向交握、DLP、VFS 與第三機選定均未進行。
+- **範圍複核。** git diff --check 通過。harness-validator retrospective --strict 退出 1，四項既有未追蹤內容均報 OUTSIDE_APPROVAL，進行中的紀錄無可辨識完工宣告。人工核對追蹤差異僅本檔，保留原狀，未通過完工關卡。
