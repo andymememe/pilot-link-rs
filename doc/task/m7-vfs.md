@@ -2,7 +2,7 @@
 
 ## 實機交接
 
-**2026-12-20　M7 第二批停在 Phase 04。** 已完成離線複核、Serial 合成短讀、T615C 逾時重現及 Rust 工作階段評估。下一步見文末「平台與關卡」。六格整體驗證仍為 `UNVERIFIED`，未開始 Phase 05、06。
+**2026-12-20　M7 第二批停在 Phase 04。** 已完成離線複核、Serial 合成短讀、T615C 逾時重現及 Rust 工作階段評估。m130 兩平台連線已通過。使用者先另請 Agent 調查 SJ30 的 Windows USB 識別及驅動安裝方式，見文末「SJ30 USB 調查交接」。m130 實機短讀對照尚未核准或執行。六格整體驗證仍為 `UNVERIFIED`，未開始 Phase 05、06。
 
 ### 接手時先確認
 
@@ -293,3 +293,11 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 - 待機未見 Sony。第一次 Local HotSync 於 12:36:47 出現 `USB\DEVICE_DESCRIPTOR_FAILURE`，狀態碼 43，同步自行結束後消失。為確認是否只受原主機埠影響，僅換同一條線的電腦端至另一個直連 USB 埠。12:38:37 再次同步，同樣失敗，依停止條件不再重試。
 - `Get-CimInstance Win32_PnPEntity` 與 `Get-WinEvent` 查 Microsoft-Windows-Kernel-PnP/Configuration，兩次事件 411 均為 Problem 0x2b。摘要保留於 `target/m7-vfs/offline-p04-qKHTHtzM/sj30-pnp.txt`。0000:0002 是失敗裝置標記，不能用作 Sony VID/PID。尚未進入 Rust 裝置匹配、CMP 或 DLP，無法區分線材、接頭、裝置端或主機相容性。
 - **候選受阻。** 若有確認可傳資料的另一條相容線或底座，可維持相同埠再做單變因識別。取得真實 ID 後再比對 Rust、原版及兩平台存取方式。另須可專用的相容空卡。尚未選定第三台，兩格保留 `UNVERIFIED`，與 Tungsten C 兩格均未豁免。
+
+### Phase 04　SJ30 USB 調查交接
+
+2026-12-20，交接編輯前 `codex/m7-vfs` 本機及 origin 均為 `5cd5be2`，僅更新本檔。已複核上節本機摘要，兩筆事件 411 的紀錄編號為 9589、9592。監看已結束，未取得 Sony VID/PID，無證據可判定缺少驅動。未安裝或更換驅動，未變更 USB 分享設定。
+
+- **先查識別失敗。** 沿用上節兩埠對照。先查現有 PnP、SetupAPI 紀錄及官方資料。若有新的單變因對照，再安排無卡被動識別。記錄 HotSync 期間真實 VID/PID、介面、狀態碼和目前繫結的驅動，省略序號。若仍只有描述元錯誤，停止驅動繫結，列出可區分原因的下一個檢查。
+- **再評估驅動。** 分開核對 Sony／Palm Desktop 同步、原版 pilot-link 與 Rust nusb 所需的介面及驅動。以實測 ID 比對 C 裝置表與 `src/protocol/usb.rs`。提出適用版本、可信來源、簽章、影響、回復及驗證方法，待使用者確認後才變更主機。保留 Windows 與 PilotLinkM1 各自的證據缺口。
+- **交回條件。** 回報已確認的識別結果、仍受阻的層級與下一步。即使能辨識 USB，也須另證明兩平台連線、取得專用測試卡並確認第三台方案。此調查不變更矩陣、架構、驗收或 Phase 05 門檻。私人卡、資料庫及原始裝置紀錄不納入提交。
