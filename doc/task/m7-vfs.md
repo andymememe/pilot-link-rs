@@ -14,7 +14,7 @@
 
 | 項目 | 已有證據 | 接手後要確認的事項 |
 |---|---|---|
-| Palm m130／OS 4.1.2，RS-232＋SD | Debian 13.8 WSL2 PilotLinkM1 經 Windows COM8 原樣轉送，卡根與 PALM、兩種取檔、重連、來源複核均有證據。Windows 曾被動接收有效 CMP WakeUp。 | 核對 Windows 原生端仍缺的獨立連線證據。相同機型、OS、傳輸、卡內容可引用 Linux 的原版基準，註明來源。不可把轉送當成 Windows 原生 VFS 驗證。 |
+| Palm m130／OS 4.1.2，RS-232＋SD | Debian 13.8 WSL2 PilotLinkM1 經 Windows COM8 原樣轉送，卡根與 PALM、兩種取檔、重連、來源複核均有證據。Windows 原生 COM8 獨立 CMP、DLP 1.2、EndOfSync 通過。 | 兩平台連線證據已齊。Windows 引用 Linux 同條件原版及核准例外，勿重跑既有基準。實機短讀仍未知，兩格 Rust VFS 待驗證。 |
 | Tungsten C，Wi-Fi NetSync＋SD | [使用者指示暫跳過](#tungsten-c-無線網路硬體限制)。現有 AP 不支援所需的舊式 Wi-Fi 與加密。 | 兩格保留 `UNVERIFIED`。目前不要求架設 AP、降低網路安全或重測。 |
 | 第三台實機 | Sony CLIÉ PEG-SJ30 僅為候選，兩格保留。 | 確認機型、OS、Memory Stick、可用傳輸及兩平台連線。選定前先確認方案。暫停 S320 Serial、Treo 650 替代排查。 |
 
@@ -279,3 +279,9 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 - **PEG-SJ30 候選。** [Sony 日本規格](https://www.sony.jp/products/Consumer/PEG/PEG-SJ30/spec.html)列出日版 Palm OS 4.1、USB HotSync 線、紅外線與 Memory Stick。[Sony 相容表](https://www.sony.com/electronics/support/articles/S1F0014)可供選擇專用傳統 Memory Stick。未確認手邊機型、系統、卡片、接線及實際 HotSync VID/PID。Windows 目前未見相符的 Sony 裝置，歷史 USB 登錄亦無 C 表列出的 CLIÉ ID。C libpisock/usb.c:656 將 054c:0066 列為 T、SJ 等系列，不能當成這台的實測值。Rust usb.rs:35 僅匹配 Sony 054c:0144，之後依握手走 PADP 或 NET。若實際為 0066，現況會被擋在選擇裝置。先確認機身及配件，再以被動識別核對，不能直接套用其他機型設定。兩平台連線、驅動與 WSL 存取均 `UNVERIFIED`，不更動驅動、不指定第三列。
 - **Tungsten C。** 兩格因 AP 限制暫停。不改網路、不重測，不以模擬器抵扣。依原關卡，Windows 原生 m130、第三台及 Tungsten C 的必要證據未齊，且實機短讀仍有缺口。留在 Phase 04。
 - **待核准方案。** 優先保留原關卡，補可取得的原生連線及候選識別證據。若硬體長期受阻，可另案只調整進入 Phase 05 的時點，以 m130 兩平台連線、既有核准基準、Serial 合成對照與 T615C 正常及短讀追蹤為先決條件，限既有 Serial、NetSync。設備端短讀、其他實機基準及第三台選定仍列為進入 Phase 06 前的阻礙。正式六格、模擬器回歸與驗收條件不變。代價是後續硬體可能要求重做分段與交易處理。尚未採用此方案，亦未核准架構或矩陣變更。
+
+### Phase 04　m130 Windows 原生連線
+
+2026-12-20，增量前 `a4d1266`。使用者確認 DB9 底座仍接原埠，m130 就緒於 Local → Direct Serial。主機重核 AX99100 COM8 狀態 OK，未見競用同步或轉送程序。依上節執行 `cargo test --offline --locked --manifest-path target/m7-vfs/offline-p04-qKHTHtzM/rust-od8fgado/Cargo.toml --lib phase04_windows_device -- --ignored --nocapture`，本機同副本 windows-real-1.log。Windows GNU 原生開埠等待後使用者按一次 HotSync。
+
+**連線 PASS。** 退出 0，1/1，20.33 秒（含等待）。CMP 9600，ReadSysInfo 回 ROM 04123000、DLP 1.2，OpenConduit、EndOfSync 成功，已關埠。使用者確認掌機顯示同步完成。未經 WSL 轉送，未列舉 RAM 或存取卡片。兩平台獨立連線已證實。Windows 依核准計畫引用 PilotLinkM1 同條件卡片基準及原有例外。仍缺實機短讀行為、Tungsten C、第三台及後續 Rust VFS 驗證。下一步僅確認 PEG-SJ30 候選條件，六格仍為 `UNVERIFIED`。
