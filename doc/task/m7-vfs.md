@@ -241,3 +241,11 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 
 - 依頁首命令重跑 `check-m130.py` 退出 0。既知 CMP 前 type 3 CRC 異常仍在。從 CMP 起檢核通過，0x12 至 0x14 共 64、64、1 段，重組與來源及產物一致，關檔、結束、空檔和重連通過。原版 run-fd15l5u4 仍為退出 0、產物 0 bytes 的失敗案例。同步前後保存的 tree.json、files.json 各自逐位元組相同，後者 1538 筆。
 - PilotLinkM1 上對頁首兩個路徑各跑 `LD_DEBUG=libs <路徑> --version`，均為 0.12.5，分別載入各自的 libpisock.so.9。兩個 src/.libs/pilot-xfer 的 SHA-256 相同，原版及副本函式庫分別以 1ffc7bc7、4da90d13 開頭。snet 與 sshort 的 trace 均在。下一步離線區分短讀與完整尾段，六格維持 `UNVERIFIED`。
+
+### Phase 04　Serial 短讀離線對照
+
+2026-12-20，增量前 `72d318c`。假設原版依請求量等資料，未以 DLP 計數為終點。以末段 ACK 後至 0x15 關檔的時間及產物區分，最長等 38 秒。PilotLinkM1 進入 `target/m7-vfs/offline-p04-qKHTHtzM`，執行 `PILOTRATE=9600 python3 -B serial.py control extra` 和 `PILOTRATE=9600 timeout 48 python3 -B serial.py short`。初次漏設速率，CMP 與錄製值不符即停止，未計入結果。
+
+- 獨立 PTY 重播 diag-rmh41ndy，核對每組主機輸出、ACK、關檔與 EndOfSync。各用新目錄和已核准的 m130 sample.bin 隔離函式庫。control-cskr5ux1 原請求、DLP、資料均為 1，立即關檔，131073 bytes，**沒有短讀**。
+- short-3pvyswh3 改用既有 `/tmp/tmp.4ycispOKxJ/short`（short.c 與原版僅 pilot-xfer.c:783 尾段請求加 1 不同）。確認交易 0x14 請求 2，回報和資料保持 1。主機 ACK 後 32.032 秒才送 0x15，僅留下正確前綴 131072 bytes。extra-dq0kc2x9 相對 short 只把 PADP 資料改為 2（附加 0xa5，同步調整長度、校驗和預期 ACK），立即關檔並寫入 131074 bytes，含額外位元組。三次均退出 0。
+- `libpisock/dlp.c:4154` 固定 PADP 編號後執行請求，迴圈從請求量扣除 pi_read 結果，未用回覆計數。若最後一次讀取失敗會回負值，pilot-xfer.c:782 於寫入前跳出。padp.c 首段等待 30+2 秒與觀測相符。這驗證主機行為，不能推定 m130 短讀時的資料框，亦不替換實機基準。下一步複核 NetSync，六格仍 `UNVERIFIED`。
