@@ -6,13 +6,23 @@
 
 ### 接手時先確認
 
-1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次矩陣調整前本機及 origin 均為 `fa1dedf`。本次更新計畫、交接及本機 status.md，交接提交後以實際 HEAD 為準。
+1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，A 交接編輯前本機及 origin 均為 `8e35790`。本次更新計畫、交接及本機 status.md，交接提交後以實際 HEAD 為準。
 2. 保留未追蹤的 `.codex-attachments/`、`AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md`，以及已忽略的 `graphify-out/`、`target/`。照片、ROM、快照、私人資料、封包和本機實驗副本不提交。先前 m130 交接時已確認沒有進行中的 Windows 轉送或 WSL pilot-xfer 程序，COM8 已釋放，SD 卡已從 Windows 安全退出。
 3. 本次先複核下表 SJ30 紀錄，不重跑 m130、T615C 或其他機型。大型紀錄與封包用 Context Mode 分析。跨模組分析依 AGENTS.md 使用 Graphify，優先重用本機圖譜，再對照原始碼。每個可驗證增量更新本檔並提交推送。未經核准不改傳輸架構、矩陣或驗收條件。
 
 ### SJ30 下一次工作範圍
 
-**只做 Windows 原生 USB。** 使用者選定 A，依序核對 03、01 及 82 喚醒，使用 02 傳送 NET 交握、ReadSysInfo 和 EndOfSync。無卡、不讀私人資料庫、不列庫、不備份、不改正式程式。下列 Linux 方案與舊授權均為歷史紀錄，不再執行。
+**下一個 session 從 A 的離線準備開始。** 使用者選定 Windows 原生 WinUSB，實測留到下一個 session。未建立 A 的雙向測試程式，未啟動等待，未送出任何 Bulk OUT 或 DLP。過往單次授權已用完。離線自測後先說明首次 OUT 的封包、風險及收尾，再取得單次實測核准。不要啟動 WSL、usbipd 轉接或核心追蹤。前一版入站測試的禁止 OUT 條件仍適用於舊腳本。
+
+**已知起點。** Sony CLIÉ PEG-SJ30／Palm OS 4.1。Windows 直接 WinUSB 即時與延遲約 4 秒均收到完整 NET 首框。優先讀本機 `target/m7-vfs/sj30-delay-iwflrjnx/` 的 delay.py、test.py、live.log、live.err、result.txt，以及下表 wake.py、wake1.log。只讀參考，不直接重跑或覆寫。正常測試無須刻意延遲 4 秒。新腳本、測試與原始紀錄放新的本機目錄。系統資訊可能含裝置識別資料，只回報必要版本、長度、狀態及判定。
+
+1. **核對實作。** 依 Graphify 與原始碼核對 `src/protocol/usb.rs` 的 UsbSession::handshake、net_wake_with_or_without_header_runs_dlp_through_end_of_sync，`src/protocol/net.rs` 的 NetSession::usb、handshake、send、receive、request，以及 `src/protocol/dlp.rs` 的 encode、response、system_info、END_OF_SYNC。Rust 目前未匹配 0066，Standard 先查 04。用獨立診斷腳本，不直接跑列庫流程，不改 Rust 或原版。
+2. **身分及入站。** 確認無競用同步程序、無分享、唯一 054c:0066、WINUSB OK、Problem 0。以已保存的 64 bytes 描述元核對介面 0 alt 0、82/02 各 64 bytes。先 0xc2、03、value/index 0、長度 6，對照 `02 00 00 01 02 02`，唯一 HotSync 埠 2。再 0xc2、01、value/index 0、長度 2，對照 `01 00`。不查 04。82 讀取類型 01、交易 ID、四位元組大端長度 22、內容開頭 90 01，依實際分段重組。辨識失敗或不符即停。
+3. **A 的出站白名單，待單次實測核准。** 以 02 傳送含 NET 標頭的完整框。沿用喚醒交易 ID，依 net.rs 建立 50 bytes hello（12 01）並驗 50 bytes 回覆（92 01），再送 46 bytes confirm（13 01）並驗 8 bytes 回覆（93 00）。交握後交易 ID 重設為 0，只送 ReadSysInfo（DLP 命令 12，參數 00 01 00 04），驗證命令、狀態、長度與版本。正常後以 ID 1 送 EndOfSync（2f，參數 00 00），驗證完成回覆。NET 交握與 DLP 命令分層解析。不得推定成功收尾對掌機同步狀態完全無影響。
+4. **自測與停止。** 合成成功對端核對每筆 OUT 的位元組、順序及交易 ID，覆蓋任意分段、短讀寫、錯誤 ID、錯誤狀態、逾時或消失後不再送命令。確認每條路徑都釋放 WinUSB 及裝置控制代碼。主機 READY 後才通知使用者按一次 Local USB HotSync，等候限 180 秒。單次 I/O 上限 5 秒，另設整體期限。異常即停止，不重試。保存時間、stdout、stderr、退出碼及各階段判定。
+5. **界線。** 不插 Memory Stick，不讀私人資料庫、不列庫、不備份、不安裝、不重設、不換驅動或啟動自動同步。分別報告交握、ReadSysInfo、EndOfSync 與清理。即使全過也僅證明診斷路徑可行，不能認定正式 Rust、原版或 VFS 通過。維持 Phase 04。
+
+### SJ30 舊入站證據索引
 
 本機證據在 `target/m7-vfs/sj30-p4mqalci/`。下表可離線複核，不必執行探測腳本。缺檔先記為 `UNVERIFIED`，不可用推測補值。
 
@@ -22,14 +32,7 @@
 | `1f0d83d`、init1.log；`6294d9b`、visor1.log；`f9bb82f`、wake.py、wake1.log | Windows 直接呼叫 WinUSB。擴充查詢 04 曾報 WinError 31。新連線直接查 03、01 成功，HotSync 埠 2，82 分兩次讀得 6 + 22 bytes。未送 bulk OUT，尚未證實完整 NET 交握或 DLP。 |
 | `98db15c`、result.txt；`a603fd9`、transfer2.ps1、check.py、transfer2.log | 首次 attach 失敗，未保留原錯誤。保持 PilotLinkM1 運行後成功。sysfs 與 usbfs 讀到相同的 64 bytes，與 Windows 一致。介面無核心驅動占用，uid 0、模式 0664。未驗一般使用者、claim 或 Linux USB 傳輸。已 detach、unbind，複核 Not shared、Windows WINUSB OK、Linux 無目標。 |
 
-**已執行的首次 Linux 入站方案（歷史條件，勿直接重跑）。** 沿用成功的接線、無卡狀態及 Windows 查詢順序，改由 PilotLinkM1 讀取。假設 Linux 可取得同一組 HotSync 埠資訊和 NET 喚醒框。所有新探測程式及原始紀錄留在新的本機目錄，保留原檔。transfer2.ps1 會實際變更分享且只驗描述元，不可當作離線檢查直接重跑。
-
-1. **離線準備。** 參照 wake.py、check.py 及 transfer2.ps1，核對本機版本與路徑。先用合成資料測試正常分段、短回覆、非唯一埠及逾時停止。保留可讀的 stdout、stderr、退出碼及各階段時間。不得安裝套件、改驅動、安全設定或 Rust。若需變更，另提方案待核准。
-2. **一次授權。** 說明 WSL2 轉接期間所有發行版可見、Windows 暫時無法使用。核准範圍須涵蓋分享、轉接、唯讀控制查詢、介面占用與釋放、一次入站喚醒框及清理。確認無同步或競用程序，先以有期限的程序保持 PilotLinkM1 運行。主機確認 READY 後才請使用者按一次 Local USB HotSync，限等 180 秒。若需 UAC，分開提示。僅選唯一且原未分享的 054c:0066，重核即時 BUSID，勿硬編碼 9-1 或強制繫結。
-3. **判定與停止。** 確認描述元一致且介面 0 無占用才 claim。兩次控制讀取皆為 bmRequestType 0xc2、value/index 0。03 讀 6 bytes，Windows 對照為 `02 00 00 01 02 02`，要求唯一 HotSync 功能 02 對應埠 2。01 讀 2 bytes，對照為 `01 00`。從 0x82 限時讀取，單次上限 5 秒，按 NET 長度重組一框。預期 6 bytes 標頭（類型 01、交易 ID、長度 22）和 22 bytes 內容（開頭 90 01），共 28 bytes。記錄實際分段，不固定交易 ID。成功、異常、裝置消失或逾時即停，不自動重試，不送 bulk OUT、DLP 或列庫命令。
-4. **回復與交回。** 所有出口釋放已取得的介面和控制代碼，只清理本次建立的轉接與分享。依實際狀態 detach、以保存的分享 GUID unbind。核對 usbipd state、Linux 無目標及 Windows 服務與問題碼。若裝置已離線，將未能現查的狀態列為 `UNVERIFIED`。回復失敗優先回報。不得插入私人 Memory Stick、同步、備份、重設或操作私人資料。
-
-**後續判讀。** 即使收到首框，也只證明 Linux 入站可行。原版 0.12.5 的 usb.c 列 0066 但預設查 04，現有 linuxusb.o 需要 tty，WSL 核心無 visor。Rust nusb 0.2.9 路徑在 usb.rs 的 profile 排除 0066，僅加 ID 套用 Standard 仍有 04 失敗風險。可再評估專屬 03 初始化及沿用 NET 解析，尚未授權實作。不要把診斷探測當成原版、Rust 或正式 VFS 通過。
+Linux 實驗與清理證據保留在文末歷史紀錄。自 `8e35790` 起 SJ30 Linux 實機已移出矩陣，不再安排重測。
 
 ### 剩餘工作與通過條件
 
@@ -488,3 +491,8 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 
 增量前 `fa1dedf`。依使用者決定，將 WSL2 入站逾時記入本機 status.md 的 Hardware Limitation。原生 Linux 未驗證，未認定為掌機故障。移除 SJ30 的 Linux 實機測試，不再追查 USB/IP。更新本檔與核准計畫，保留四項未追蹤內容。m130、Tungsten C 各兩格，SJ30 Windows 一格。維持其他驗收要求及 Phase 04。下一步依 A 使用 Windows WinUSB，僅驗證 NET 交握、ReadSysInfo 與正常收尾。
 規劃核對：harness-validator planning --strict 檢查三份 Markdown 路徑及計畫通過。git diff --check 通過。
+
+### Phase 04　A 換 session 交接（2026-12-20）
+
+增量前 `8e35790`，僅更新本檔。使用者指定下一個 session 測試。已核對 Windows 首框證據、現有 NET 及 DLP 原始碼，下一步見最上方「SJ30 下一次工作範圍」。本次未啟動實機程序，未執行 Cargo。保留四項未追蹤內容與本機證據。
+git diff --check 通過。harness-validator retrospective --strict 自 fa1dedf 核對三份核准文件，退出 1，另三項既有未追蹤內容超出清單且無完工宣告。未通過完工關卡。
