@@ -336,3 +336,12 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 
 - **Rust 建議，未實作。** 只對 054c:0066 增加匹配及 Visor 03 初始化，驗證表長、筆數、唯一功能 02 及對應 bulk 端點後查 01。保留 0144 和 TX 行為。不宜只套 Standard。usb.rs 的 Pipe::fill 與 UsbSession::handshake 可望重組並分派 NET，尚無更動上層的實證需要。直接 WinUSB 探測不等同 nusb、完整 NET 雙向交握或 DLP 通過。
 - **下一步待核准。** usbipd 目前未分享。僅在核准後重核即時 BUSID、唯一 054c:0066、無競用，單獨 bind、attach 至 PilotLinkM1，限讀 sysfs 描述元與 usbfs 存取檢查，結束 detach、unbind，複核 Windows 回復及分享狀態。分享會持續至取消，轉接期間 Windows 無法使用。不同步、不碰資料庫或卡。尚缺兩平台完整傳輸、專用相容空卡及第三機確認，六格 UNVERIFIED，Phase 05、06 未開始。僅文件與本機探測，未跑 Cargo 或里程碑驗收。
+
+### Phase 04　SJ30 首次 WSL2 轉接與回復
+
+2026-12-20，增量前 `f9bb82f`，使用者核准一次分享、轉接、唯讀檢查及解除。保留四項未追蹤內容，僅提交本檔。本機 `target/m7-vfs/sj30-p4mqalci/` 的 transfer.ps1、check.py、transfer.log 及唯讀匯出 result.txt。Linux 預檢 uid 0、無目標及競用程序，比對程式的 64 bytes 預期值已與 wake1.log 核對。
+
+- **轉接 FAILED。** 13:09:47 等待，使用者按一次。13:10:21 唯一 054c:0066、WINUSB OK、9-1，usbipd bind --busid 9-1 成功，usbipd attach --wsl PilotLinkM1 --busid 9-1 非零退出。未保存 stderr 或確切退出碼，未取得 Linux 描述元、介面或 usbfs 權限，均 UNVERIFIED。
+- **回復 PASS。** 無附加客戶端，依該筆分享 GUID 執行 unbind 退出 0。13:10:23 已無分享，13:10:25 Windows OK WINUSB。另以 usbipd list 確認 Not shared，CIM 確認 Problem 0，WSL sysfs 只見根集線器。無變更功能驅動、同步或資料存取。
+- **僅主機端對照。** 事後 PilotLinkM1 為 Stopped。重跑預檢後以 wsl --list --running --quiet 觀察，0 秒運行、16 及 34 秒均停止。僅加 wsl -d PilotLinkM1 -- sleep 40 時第 34 秒仍運行，程序自然退出 0。原轉接距預檢約 34 秒，發行版閒置退出為可驗假設，缺原失敗當下狀態與 stderr，根因未定。
+- 一次授權已用完。若另獲批准，維持相同接線及流程，只增加有期限的 WSL 保活，轉接前核對運行狀態，保存 stdout、stderr 及退出碼。一次即停，按實際狀態 detach、unbind 並複核。維持 Phase 04 及六格 UNVERIFIED，未改 Rust 或進行 Cargo 與驗收。
