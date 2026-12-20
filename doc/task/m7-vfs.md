@@ -2,17 +2,17 @@
 
 ## 實機交接
 
-**2026-12-20　M7 第二批停在 Phase 04。** SJ30 已通過 Windows WinUSB 入站喚醒及 WSL2 描述元比對。Linux 已 claim 並取得相同的 03、01 回覆，首次 82 讀取逾時，回復成功。Windows 原生延遲約 4 秒仍收到完整首框。授權已用完，見文末。m130 兩平台連線、實機短讀及 T615C 逾時已蒐證，詳見「Phase 04　m130 實機短讀對照」等歷史段落。六格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
+**2026-12-20　M7 第二批停在 Phase 04。** SJ30 已通過 Windows WinUSB 入站喚醒及 WSL2 描述元比對。Linux 已 claim 並取得相同的 03、01 回覆，首次 82 讀取逾時，回復成功。Windows 原生延遲約 4 秒仍收到完整首框。首次核心追蹤實測等待期間未見 054c:0066，沒有轉接或追蹤。授權已用完，見文末。m130 兩平台連線、實機短讀及 T615C 逾時已蒐證，詳見「Phase 04　m130 實機短讀對照」等歷史段落。六格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
 
 ### 接手時先確認
 
-1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次預檢前本機及 origin 均為 `5d3d537`。本次僅更新 `doc/task/m7-vfs.md`，交接提交後以實際 HEAD 為準。
+1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次實機等待前本機及 origin 均為 `c854f54`。本次僅更新 `doc/task/m7-vfs.md`，交接提交後以實際 HEAD 為準。
 2. 保留未追蹤的 `.codex-attachments/`、`AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md`，以及已忽略的 `graphify-out/`、`target/`。照片、ROM、快照、私人資料、封包和本機實驗副本不提交。先前 m130 交接時已確認沒有進行中的 Windows 轉送或 WSL pilot-xfer 程序，COM8 已釋放，SD 卡已從 Windows 安全退出。
 3. 本次先複核下表 SJ30 紀錄，不重跑 m130、T615C 或其他機型。大型紀錄與封包用 Context Mode 分析。跨模組分析依 AGENTS.md 使用 Graphify，優先重用本機圖譜，再對照原始碼。每個可驗證增量更新本檔並提交推送。未經核准不改傳輸架構、矩陣或驗收條件。
 
 ### SJ30 下一次工作範圍
 
-**三筆單次轉接與一次 Windows 延遲對照授權均已用完。** 兩次無裝置 tracefs 預檢授權均已用完。第二次通過四項探針定義、事件格式、過濾讀回與回復。事件未啟用，實機追蹤及轉接須另核准，見文末。Linux 控制讀取已通過，NET 首框仍受阻。取得使用者明確核准前，不執行 bind、attach、介面 claim 或實機查詢。不要因歷史段落仍寫「未取得 VID/PID」而重跑早期測試。
+**三筆單次轉接與一次 Windows 延遲對照授權均已用完。** 兩次無裝置 tracefs 預檢授權均已用完。第二次通過四項探針定義、事件格式、過濾讀回與回復。首次核心追蹤實測的一次授權已用完，未取得正確裝置身分。不可重跑舊目錄；再測須另核准，見文末。Linux 控制讀取已通過，NET 首框仍受阻。取得使用者明確核准前，不執行 bind、attach、介面 claim 或實機查詢。不要因歷史段落仍寫「未取得 VID/PID」而重跑早期測試。
 
 本機證據在 `target/m7-vfs/sj30-p4mqalci/`。下表可離線複核，不必執行探測腳本。缺檔先記為 `UNVERIFIED`，不可用推測補值。
 
@@ -454,3 +454,13 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 
 - **離線 PASS。** `python -I dry.py` 11 例、WSL `python3 -I -u - test` 以 inbound.py 為 stdin 14 例、`python -I host.py preflight` 通過。sim.py 在暫存目錄模擬 tracefs，沿用實際事件格式，前兩次替身缺少 CPU 統計及 glob 迭代器，修正後 sim3.log 退出 0。正常入站、逾時取消、過濾不符、啟用失敗、事件遺失、非目標事件六例均按預期停止及清理。
 - **待單次實測。** 唯一新增 WSL 核心觀察。核對即時目標後才啟用，觀察同筆 URB 能否入列、是否在約 5 秒後取消及完成。原讀取順序、時間上限、無卡及不送 OUT 等限制不變。未更改正式程式，維持 Phase 04。
+
+### Phase 04　SJ30 核心追蹤實測未通過 Windows 辨識（2026-12-20）
+
+增量前 `c854f54`，四項未追蹤內容保留，僅更新本檔。證據在本機 `target/m7-vfs/sj30-live-bc6ch142/`，包括 once.lock、live.log、live.err、presence.log、checkstate.log 及 post-state、post-win、post-linux 各 log。單次授權已用完，未重試。
+
+- **主機等待 FAILED。** UAC 確認後 `python -I host.py once` 啟動 300 秒保活。Windows、WSL 預檢後 22:20:57.255 READY，使用者按一次。22:21:24.613 起 usbipd state 在 9-1 顯示 0000:0001，未分享、未附加。22:21:58 的 CIM 篩選同時段見一筆 USB Error 43，輸出無執行個體識別，無法獨立確認對應。22:22:10.646 起 9-1 已消失。全程未見 054c:0066，22:23:57.688 記錄 TimeoutError: no SJ30，退出 1。未對異常身分操作，未展開早期 Code 43 排查。原因未定。
+- **未進入 Linux 測試。** 無 bind、attach、tracefs 掛載、探針啟用、claim、03、01、82 或 OUT。本次未測到 USB 讀取的 5 秒上限。實際追蹤、Linux NET 入站及上次逾時原因均 UNVERIFIED。
+- **事後核對。** 無本次分享、附加或探針須清除，未執行 detach、unbind。usbipd state 已無目標及附加，Windows 裝置離線，當下 WINUSB 與 Problem 0 無法驗證。Linux 僅見根集線器，無 tracefs/debugfs 掛載或遺留追蹤程序。未變更驅動、安全設定或正式程式，未跑 Cargo。
+- **建議。** 若另獲單次核准，保持接線和實驗條件，在新證據目錄重用已測腳本，唯一 054c:0066、未分享且 WINUSB OK、Problem 0 才允許進入轉接。若再見異常身分且未出現目標即停止並重新評估，不自動重試。仍待取得第一筆實際 URB 追蹤，維持 Phase 04。
+- **收尾。** 22:26:02 由 tasklist 確認本次主機與保活程序均已退出（process-end.log）。git diff --check 通過。harness-validator retrospective --strict 退出 1，既有四項未追蹤內容 OUTSIDE_APPROVAL，無完工宣告。人工核對追蹤差異僅本檔，未通過完工關卡。
