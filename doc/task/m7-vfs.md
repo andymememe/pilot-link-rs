@@ -234,3 +234,10 @@ Phase 04，增量前 `codex/m7-vfs` 為 `17453f6`，三項未追蹤檔案不變�
 2026-12-20，增量前 `codex/m7-vfs` 為 `4799ac1`。依使用者指示，現階段跳過 Tungsten C 的 Wi-Fi NetSync＋SD 實機測試。使用者回報先前的 Wi-Fi 實驗因現有 AP 不支援所需的舊式無線規格及加密方式而失敗。本次未重測，未變更網路設定。Windows 與 Linux 兩格保留 `UNVERIFIED`，待有相容的隔離測試 AP 再驗證。六格矩陣、模擬器回歸及 Phase 05 進入條件不變，第三台 SJ30 仍為候選。
 
 同步更新本機 `status.md` 的 Hardware Limitation 章節，維持未追蹤。僅提交本進度紀錄，其餘未追蹤內容保持原狀。
+
+### Phase 04　交接後離線複核
+
+2026-12-20，增量前 `codex/m7-vfs` 本機與 origin 均為 `66c022f`。本輪各增量只提交本檔，保留交接所列四項未追蹤內容、圖譜及本機證據。未接觸掌機或卡片。
+
+- 依頁首命令重跑 `check-m130.py` 退出 0。既知 CMP 前 type 3 CRC 異常仍在。從 CMP 起檢核通過，0x12 至 0x14 共 64、64、1 段，重組與來源及產物一致，關檔、結束、空檔和重連通過。原版 run-fd15l5u4 仍為退出 0、產物 0 bytes 的失敗案例。同步前後保存的 tree.json、files.json 各自逐位元組相同，後者 1538 筆。
+- PilotLinkM1 上對頁首兩個路徑各跑 `LD_DEBUG=libs <路徑> --version`，均為 0.12.5，分別載入各自的 libpisock.so.9。兩個 src/.libs/pilot-xfer 的 SHA-256 相同，原版及副本函式庫分別以 1ffc7bc7、4da90d13 開頭。snet 與 sshort 的 trace 均在。下一步離線區分短讀與完整尾段，六格維持 `UNVERIFIED`。
