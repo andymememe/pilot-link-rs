@@ -6,6 +6,8 @@
 
 ### 下個 session 從這裡開始
 
+**2026-12-22　6B PASS。下一步 6C。 前次單次鎖保留，不得重跑。**
+
 **2026-12-22　6A 通過，已核准 6A～9。下一步 6B，使用者已確認 SmallCard 15.0 MB 唯讀與 USB 就緒。下方 5B 交接為歷史紀錄。**
 
 **P04-SJ30-5B 單次 Windows PALM 列舉 PASS。下一個未做的步驟是 6A 離線取檔。** 先看下方「Phase 04 剩餘工作執行順序」和「剩餘工作與通過條件」。5B 及更早單次授權均已用完，保留所有鎖及原始證據。下列提案本身不構成授權，依新對話使用者明示的範圍執行。未核准前不操作裝置、不啟動監聽或 HotSync。停在 Phase 04。
@@ -48,6 +50,11 @@
 **本次交接檢查。** 基準 `3271318`，僅更新本檔。六個本機檔案雜湊與 `git diff --check` PASS。harness-validator retrospective（allow 僅本檔）exit 1，四項 OUTSIDE_APPROVAL 為接手前的未追蹤內容，NO_RECOGNIZED_COMPLETION 對應 Phase 04 尚未結案。Harness 仍為 `UNVERIFIED`。未啟動監聽或實測，6A 尚未開始。
 
 ### SJ30 下一輪工作與授權界線
+
+#### P04-SJ30-6B　Windows 實測（2026-12-22）
+
+- Verification: `python -B target/m7-vfs/sj30-6b-jgwatl4v/mounted.py once` PASS。單次 Local USB HotSync，原版及外層 exit 0，EndOfSync(0)、WinUSB 釋放、主機回復及監聽清理通過。USB 與轉送雙向逐位元組一致。
+- 增量前 `7220108`。07:48:13 偵測，SmallCard 0009，原版 PID 44712，唯讀 ZERO.BIN，無 47，09 關檔。實際輸出 0 bytes，SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`。OUT 13 框 253 bytes，IN 14 框 304 bytes。live.log SHA-256 `61c557ec28f2503311260d291184bd480ae26930a83fd99be19ac6af0cbacb39`。使用者確認正常結束，防寫及 USB 就緒。
 
 #### P04-SJ30-6A　離線取檔（2026-12-22）
 
