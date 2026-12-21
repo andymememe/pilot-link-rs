@@ -2,7 +2,7 @@
 
 ## 實機交接
 
-**2026-12-21　M7 第二批停在 Phase 04。** SJ30 的 Linux 實機測試已核准移除，停止 WSL2 排查。先前獨立診斷（當時稱方案 A）的 Windows 原生 WinUSB 雙向 NET 交握、唯讀系統資訊、EndOfSync 及主機回復均通過。方案 C 的 P04-SJ30-2A 離線合成驗證通過，短讀斷線會留下部分檔。使用者核准方案 C 為 SJ30 Windows 替代基準，修正後另行核准的單次無卡實測已通過。原版收到 0x290D，實機 EndOfSync 與主機回復成功。掛卡基準待驗。五格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
+**2026-12-21　M7 第二批停在 Phase 04。** SJ30 的 Linux 實機測試已核准移除，停止 WSL2 排查。先前獨立診斷（當時稱方案 A）的 Windows 原生 WinUSB 雙向 NET 交握、唯讀系統資訊、EndOfSync 及主機回復均通過。方案 C 的 P04-SJ30-2A 離線合成驗證通過，短讀斷線會留下部分檔。使用者核准方案 C 為 SJ30 Windows 替代基準，修正後另行核准的單次無卡實測已通過。原版收到 0x290D，實機 EndOfSync 與主機回復成功。專用卡已新增並讀回驗證全部測試資料。掌機掛卡基準待驗。五格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
 
 ### 接手時先確認
 
@@ -12,7 +12,7 @@
 
 ### SJ30 下一輪工作與授權界線
 
-**P04-SJ30-2B 修正後無卡實測 PASS。兩次單次授權均已用完，不得重試。** 讀卡機已唯讀確認容量，PALM 樹內僅見一個符合 Palm OS 磁碟區資訊用途的既有檔案，須保留。使用者已核准在同一張卡上新增與驗證指定測試資料，保留所有既有項目。掌機掛卡與追加實測未核准。
+**P04-SJ30-2B 修正後無卡實測 PASS。兩次單次授權均已用完，不得重試。** 讀卡機已唯讀確認容量，PALM 樹內僅見一個符合 Palm OS 磁碟區資訊用途的既有檔案，須保留。本次指定資料已新增及驗證，保留既有項目，勿重跑寫入。掌機掛卡與追加實測未核准。
 
 1. **方案 C 離線驗證範圍（已完成）。** 在新的 `target/m7-vfs/` 子目錄，以合成 USB 端及既有唯讀證據測試透明轉送，重用下方原版執行檔。限本機回環 `-p net:127.0.0.1`（預設 TCP 14238），先確認監聽位址及程序隔離。依 NET 長度拆合 TCP 串流，雙向逐位元組比對，不能改寫、補造或代答。驗證分段、合併、短讀、截斷、逾時、錯號與停止清理。保留命令、退出碼、框長、交易 ID 及輸出摘要。
 2. **授權界線。** 本次僅新增下列測試資料及讀回驗證，不讀既有檔案內容、不覆寫、不刪除、不格式化。其他卡片操作及實測須另行核准，m130 例外不延伸。未核准不實作轉送、不啟動監聽、不接觸 USB、HotSync 或卡片、不要求操作掌機、不改原版、Rust、驅動、系統或 Scoop 配置，不引入 libusb 相容層。停止 SJ30 Linux、WSL2、usbipd 及 USB/IP 排查。保留五格，停在 Phase 04。
@@ -31,7 +31,12 @@ PEG-SJ30 仍為第三台候選。2026-12-21 使用者核准透過 Windows 讀卡
 - 2026-12-21 使用者核准在非空白專用卡新增下列測試資料及驗證。重新插入後，Windows 顯示防寫解除。容量、分割區與 PALM 清單相符。寫入前根目錄另見 System Volume Information，保留且不進入，可用 16,023,552 bytes。
 - Verification: `python -u -B target/m7-vfs/sj30-ms-gw0youw7/prepare.py dry` PASS，exit 0。沿用 m515-sd-bm78d71y 本機 Phase 04 來源，1538 個檔案及來源清單摘要吻合。拋棄式目錄正常複製與四個同名衝突測試通過。卡片核對通過，baseline.json 只記原有項目中繼資料。寫入前重查磁碟、磁碟區、路徑與清單。使用排他新建、逐檔讀回。若遇異常，立即停止，保留現況，不刪除或自動重試。
 
-**本次新增範圍與後續另行授權的掌機測試。** 遇私人資料、初始化或格式化要求即停。經確認寫入範圍後才逐檔建立 `PALM/EMPTY`、`PALM/PAGES/F0000.TXT` 至 `F1535.TXT`、`PALM/zero.bin` 及 `PALM/sample.bin`（131073 bytes）。首次掛卡記錄系統新增目錄與來源摘要。原版基準需涵蓋列卡、卡根、PALM、兩種取檔、重連及來源複核。另查 VFSFileRead 回覆後的 NET 資料框、短讀及下一命令交易 ID。沿用已核准列舉例外，不在收藏機重現已知崩潰。
+- 增量前 HEAD `66947ad`。Verification: `python -u -B target/m7-vfs/sj30-ms-gw0youw7/prepare.py write` PASS，exit 0。核對同一 USB MS/MS-Pro、FAT12、分割區、磁碟區 GUID、可用空間及既有目錄。排他新建兩個目錄與 1538 個檔案，逐檔讀回。保留 started.lock，不重跑。未覆寫、刪除、格式化或測試掌機。
+- Verification: `python -u -B target/m7-vfs/sj30-ms-gw0youw7/prepare.py verify` PASS，exit 0。獨立程序複核目錄、全部新增檔案內容及 SHA-256。來源與 write.json、verify.json 摘要均為 `2ed95ae9f647e06d1ad5dd92cbc5452bb1f006b948ec4d6f12ec745cdf822ac4`。原有目錄與檔案清單、已記錄屬性及原檔大小和修改時間一致，未讀原檔內容、未進入 System Volume Information。
+- 20:10 UTC+8 PowerShell `Get-ChildItem`、`Get-FileHash` 獨立複核 PASS。EMPTY 無項目，PAGES 恰有連號 1536 個 0-byte 檔案，zero.bin 空檔與 sample.bin（131073 bytes，SHA-256 `59143c73fbc669c18bdeb36c7cfa13888c03a2d935b18d939c628692360c16ff`）符合 Phase 04。Healthy，剩餘 15,794,176 bytes。驗證於同一次 Windows 掛載完成，未退出或重新插卡。
+- `git diff --check` PASS。harness-validator retrospective（base b571657，allow 僅本檔）exit 1，四個 OUTSIDE_APPROVAL 為既有未追蹤項目，NO_RECOGNIZED_COMPLETION 對應 Phase 04 未結案。Harness 仍為 `UNVERIFIED`。
+
+**本次新增範圍與後續另行授權的掌機測試。** 遇私人資料、初始化或格式化要求即停。已逐檔建立 `PALM/EMPTY`、`PALM/PAGES/F0000.TXT` 至 `F1535.TXT`、`PALM/zero.bin` 及 `PALM/sample.bin`（131073 bytes）。首次掛卡記錄系統新增目錄與來源摘要。原版基準需涵蓋列卡、卡根、PALM、兩種取檔、重連及來源複核。另查 VFSFileRead 回覆後的 NET 資料框、短讀及下一命令交易 ID。沿用已核准列舉例外，不在收藏機重現已知崩潰。
 
 ### SJ30 方案 C 修正後無卡實測（P04-SJ30-2B）
 
