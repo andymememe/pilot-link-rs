@@ -6,6 +6,8 @@
 
 ### 下個 session 從這裡開始
 
+**2026-12-22　6C PASS。下一步 7 重連。 前次單次鎖保留，不得重跑。**
+
 **2026-12-22　6B PASS。下一步 6C。 前次單次鎖保留，不得重跑。**
 
 **2026-12-22　6A 通過，已核准 6A～9。下一步 6B，使用者已確認 SmallCard 15.0 MB 唯讀與 USB 就緒。下方 5B 交接為歷史紀錄。**
@@ -50,6 +52,11 @@
 **本次交接檢查。** 基準 `3271318`，僅更新本檔。六個本機檔案雜湊與 `git diff --check` PASS。harness-validator retrospective（allow 僅本檔）exit 1，四項 OUTSIDE_APPROVAL 為接手前的未追蹤內容，NO_RECOGNIZED_COMPLETION 對應 Phase 04 尚未結案。Harness 仍為 `UNVERIFIED`。未啟動監聽或實測，6A 尚未開始。
 
 ### SJ30 下一輪工作與授權界線
+
+#### P04-SJ30-6C　Windows 實測（2026-12-22）
+
+- Verification: `python -B target/m7-vfs/sj30-6c-xuya78zz/mounted.py once` PASS。單次 Local USB HotSync，原版及外層 exit 0，EndOfSync(0)、WinUSB 釋放、主機回復及監聽清理通過。USB 與轉送雙向逐位元組一致。
+- 增量前 `c964b7c`。07:49:25 偵測，重新列卡 0009，PID 53860。唯讀 SAMPLE.BIN，09、4a 各 c7 後同 ID 64 × 1024 bytes，8b 同 ID 1 × 1 byte，8d 關檔。由原始 USB IN 獨立拆框重組、輸出檔及來源均為 131073 bytes，SHA-256 `59143c73fbc669c18bdeb36c7cfa13888c03a2d935b18d939c628692360c16ff`。OUT 16 框 309 bytes，IN 146 框 132199 bytes。live.log SHA-256 `8bdeed7c9dd91f33ebab9833fbfcce8e4d4e97b5a8ec449d186496215afff116`。
 
 #### P04-SJ30-6B　Windows 實測（2026-12-22）
 
