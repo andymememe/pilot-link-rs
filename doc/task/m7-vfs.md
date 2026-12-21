@@ -6,6 +6,8 @@
 
 ### 下個 session 從這裡開始
 
+**2026-12-22　7 PASS。下一步 8。插卡前唯一 MS/MS-Pro 為 No Media。 前次單次鎖保留，不得重跑。**
+
 **2026-12-22　6C PASS。下一步 7 重連。 前次單次鎖保留，不得重跑。**
 
 **2026-12-22　6B PASS。下一步 6C。 前次單次鎖保留，不得重跑。**
@@ -52,6 +54,11 @@
 **本次交接檢查。** 基準 `3271318`，僅更新本檔。六個本機檔案雜湊與 `git diff --check` PASS。harness-validator retrospective（allow 僅本檔）exit 1，四項 OUTSIDE_APPROVAL 為接手前的未追蹤內容，NO_RECOGNIZED_COMPLETION 對應 Phase 04 尚未結案。Harness 仍為 `UNVERIFIED`。未啟動監聽或實測，6A 尚未開始。
 
 ### SJ30 下一輪工作與授權界線
+
+#### P04-SJ30-7　Windows 實測（2026-12-22）
+
+- Verification: `python -B target/m7-vfs/sj30-7-y9293b94/mounted.py once` PASS。單次 Local USB HotSync，原版及外層 exit 0，EndOfSync(0)、WinUSB 釋放、主機回復及監聽清理通過。USB 與轉送雙向逐位元組一致。
+- 增量前 `74330ff`。07:51:14 偵測，SmallCard 0009，PID 60456。OUT 41 框 776 bytes，IN 42 框 794 bytes。與 5B 比對，七項名稱、大小寫、類型、三個檔案大小、四個目錄的 2A12 及列舉終點一致。列舉框僅偏移 49、63、99、113 的填充改成零。未讀檔案內容或列子目錄。live.log SHA-256 `1c6902e95010ac8a23c8d8283960852f1cb05066a18b7d054f05bb639fbc04d9`。
 
 #### P04-SJ30-6C　Windows 實測（2026-12-22）
 
