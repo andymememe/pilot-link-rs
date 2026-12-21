@@ -6,6 +6,8 @@
 
 ### 下個 session 從這裡開始
 
+**2026-12-22　步驟 8 PASS。卡已安全退出，下一步 9 僅核對證據。**
+
 **2026-12-22　7 PASS。下一步 8。插卡前唯一 MS/MS-Pro 為 No Media。 前次單次鎖保留，不得重跑。**
 
 **2026-12-22　6C PASS。下一步 7 重連。 前次單次鎖保留，不得重跑。**
@@ -54,6 +56,11 @@
 **本次交接檢查。** 基準 `3271318`，僅更新本檔。六個本機檔案雜湊與 `git diff --check` PASS。harness-validator retrospective（allow 僅本檔）exit 1，四項 OUTSIDE_APPROVAL 為接手前的未追蹤內容，NO_RECOGNIZED_COMPLETION 對應 Phase 04 尚未結案。Harness 仍為 `UNVERIFIED`。未啟動監聽或實測，6A 尚未開始。
 
 ### SJ30 下一輪工作與授權界線
+
+#### P04-SJ30-8　最終來源複核（2026-12-22）
+
+- 增量前 `20d328b`。使用者確認保持 LOCK 插入及退出後取卡，無異常。`Get-Disk`、`Get-Partition`、`Get-Volume` PASS。唯一 USB MS/MS-Pro 磁碟 7、唯讀、16220160 bytes，單一 FAT12 分割區 16174592 bytes，GUID 與 3C 相符，L: FAT Healthy，容量 16154624、可用 15794176 bytes。
+- Context Mode Python 只載入 `sj30-ms-gw0youw7/prepare.py` 第 1–57 行，`inventory(True)` 對 baseline.json、`verify(palm)` 對 source.json、write.json、verify.json 全部 PASS。1538 檔內容相符，EMPTY 為空、PAGES 1536 個連號空檔，清單 SHA-256 `2ed95ae9f647e06d1ad5dd92cbc5452bb1f006b948ec4d6f12ec745cdf822ac4`。既有項目僅核對中繼資料，未進入系統目錄。再次核對裝置與防寫後 Shell Eject，No Media、0 bytes。
 
 #### P04-SJ30-7　Windows 實測（2026-12-22）
 
