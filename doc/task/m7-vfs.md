@@ -4,20 +4,29 @@
 
 **2026-12-21　M7 第二批停在 Phase 04。** SJ30 的 Linux 實機測試已核准移除，停止 WSL2 排查。先前獨立診斷（當時稱方案 A）的 Windows 原生 WinUSB 雙向 NET 交握、唯讀系統資訊、EndOfSync 及主機回復均通過。方案 C 的 P04-SJ30-2A 離線合成驗證通過，短讀斷線會留下部分檔。使用者核准方案 C 為 SJ30 Windows 替代基準，修正後另行核准的單次無卡實測已通過。原版收到 0x290D，實機 EndOfSync 與主機回復成功。專用卡已新增並讀回驗證全部測試資料。掌機掛卡基準待驗。五格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
 
+### 下個 session 從這裡開始
+
+**先做掛卡測試規劃，等使用者另行核准。** 這次交接只更新本檔。卡片寫入與兩次單次無卡實測的授權均已用完。未核准前只讀專案與本機證據，勿執行卡片操作、啟動監聽、要求按 HotSync 或進入 Phase 05。
+
+- **最新狀態。** 2026-12-21 約 20:12（UTC+8）Windows MS/MS-Pro 插槽顯示 No Media，未見 pilot-xfer 程序或 TCP 14238 監聽。上次讀回驗證於 Windows 同一次掛載完成，未確認之後如何退出、卡片目前位置及防寫狀態。不要假定仍是 L: 或磁碟 7。
+- **本機證據。** 以下路徑相對於 `target/m7-vfs/`。先看 `sj30-ms-gw0youw7/verify.json` 與下方來源摘要，保留 started.lock，勿重跑 write。已驗證 1538 個新增檔案，保留原有目錄、MEMSTICK.IND、PALM/volInfo.txt 及 Windows 系統目錄。核對既有項目只看中繼資料。沿用 Phase 04 的 sample.bin，勿混用 2A 合成端的不同內容。
+- **轉送限制。** 重用 `sj30-msys-m0zcics_/pilot-link-0.12.5/src/pilot-xfer.exe`，建置與雜湊見下文。`sj30-2b-fix-l6t0lbti/bridge.py` 的 volume 檢查只接受零筆或 0x290D。它會攔下正常掛卡回覆，不能直接用於掛卡。保留 once.lock 和原始證據。
+- **建議順序（待核准）。** 先提出離線掛卡轉送驗證計畫，說明允許的列卡命令與回覆、遇意外命令或逾時即停、正常 EndOfSync 和主機回復。取得授權後才在新隔離目錄實作及合成驗證。另列首次掌機掛卡、回讀系統新增項目及來源清單、單次列卡實測的授權範圍。後續列目錄、取檔與重連按原計畫分步處理。勿在收藏機重現原版空目錄或跨頁列舉崩潰。
+
 ### 接手時先確認
 
-1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次交接前 HEAD 與遠端為 `b571657`，既有四項未追蹤內容如下。本次只提交 `doc/task/m7-vfs.md`，接手以實際 HEAD 為準。
+1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次交接前 HEAD 與遠端為 `f727bde`，既有四項未追蹤內容如下。本次只提交 `doc/task/m7-vfs.md`，接手以實際 HEAD 為準。
 2. 保留未追蹤的 `.codex-attachments/`、`AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md`，以及已忽略的 `graphify-out/`、`target/`。照片、ROM、快照、私人資料、封包和本機實驗副本不提交。先前 m130 交接時已確認沒有進行中的 Windows 轉送或 WSL pilot-xfer 程序，COM8 已釋放，SD 卡已從 Windows 安全退出。
-3. 本次先複核下表 SJ30 紀錄，不重跑 m130、T615C 或其他機型。大型紀錄與封包用 Context Mode 分析。跨模組分析依 AGENTS.md 使用 Graphify，優先重用本機圖譜，再對照原始碼。每個可驗證增量更新本檔並提交推送。未經核准不改傳輸架構、矩陣或驗收條件。
+3. 先複核下方 SJ30 紀錄，不重跑 m130、T615C 或其他機型。大型紀錄與封包用 Context Mode 分析。跨模組分析依 AGENTS.md 使用 Graphify，優先重用本機圖譜，再對照原始碼。每個可驗證增量更新本檔並提交推送。未經核准不改傳輸架構、矩陣或驗收條件。
 
 ### SJ30 下一輪工作與授權界線
 
 **P04-SJ30-2B 修正後無卡實測 PASS。兩次單次授權均已用完，不得重試。** 讀卡機已唯讀確認容量，PALM 樹內僅見一個符合 Palm OS 磁碟區資訊用途的既有檔案，須保留。本次指定資料已新增及驗證，保留既有項目，勿重跑寫入。掌機掛卡與追加實測未核准。
 
 1. **方案 C 離線驗證範圍（已完成）。** 在新的 `target/m7-vfs/` 子目錄，以合成 USB 端及既有唯讀證據測試透明轉送，重用下方原版執行檔。限本機回環 `-p net:127.0.0.1`（預設 TCP 14238），先確認監聽位址及程序隔離。依 NET 長度拆合 TCP 串流，雙向逐位元組比對，不能改寫、補造或代答。驗證分段、合併、短讀、截斷、逾時、錯號與停止清理。保留命令、退出碼、框長、交易 ID 及輸出摘要。
-2. **授權界線。** 本次僅新增下列測試資料及讀回驗證，不讀既有檔案內容、不覆寫、不刪除、不格式化。其他卡片操作及實測須另行核准，m130 例外不延伸。未核准不實作轉送、不啟動監聽、不接觸 USB、HotSync 或卡片、不要求操作掌機、不改原版、Rust、驅動、系統或 Scoop 配置，不引入 libusb 相容層。停止 SJ30 Linux、WSL2、usbipd 及 USB/IP 排查。保留五格，停在 Phase 04。
+2. **授權界線。** 上輪僅核准新增下列測試資料及讀回驗證，不讀既有檔案內容、不覆寫、不刪除、不格式化。其他卡片操作及實測須另行核准，m130 例外不延伸。未核准不實作轉送、不啟動監聽、不接觸 USB、HotSync 或卡片、不要求操作掌機、不改原版、Rust、驅動、系統或 Scoop 配置，不引入 libusb 相容層。停止 SJ30 Linux、WSL2、usbipd 及 USB/IP 排查。保留五格，停在 Phase 04。
 
-PEG-SJ30 仍為第三台候選。2026-12-21 使用者核准透過 Windows 讀卡機唯讀辨認專用 **16 MB Memory Stick**，暫不寫入。掌機掛載仍待驗證。
+PEG-SJ30 仍為第三台候選。2026-12-21 使用者最初核准透過 Windows 讀卡機唯讀辨認專用 **16 MB Memory Stick**，其後另行核准的寫入已完成。掌機掛載仍待驗證。
 
 - 19:54–19:55（UTC+8）以 `Get-Disk`、`Get-Partition`、`Get-Volume` 核對。唯一 USB MS/MS-Pro 插槽從 No Media 變為 Online，IsReadOnly=True。實體容量 16,220,160 bytes，符合標稱 16 MB。MBR 單一 FAT12 分割區 16,174,592 bytes，FAT 磁碟區 Healthy，容量 16,154,624 bytes，可用 16,056,320 bytes。後續須重新辨認，勿沿用磁碟編號或代號。
 - `Get-ChildItem -Force` 與 Python `os.scandir` 僅查目錄項目。根目錄有零位元組隱藏唯讀 MEMSTICK.IND 及兩個目錄。Mp3 為空，PALM 樹內遇非目錄項目或重新導向即停（保護性退出 1）。卡片非全空，既有項目用途與是否含私人資料均未確認。未開啟檔案內容、寫卡、格式化、修復或掛上掌機。保留現況，先由使用者確認資料處理方式或提供另一張空白卡。
