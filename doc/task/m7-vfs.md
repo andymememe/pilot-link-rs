@@ -6,6 +6,8 @@
 
 ### 下個 session 從這裡開始
 
+**2026-12-22　6A 通過，已核准 6A～9。下一步 6B，使用者已確認 SmallCard 15.0 MB 唯讀與 USB 就緒。下方 5B 交接為歷史紀錄。**
+
 **P04-SJ30-5B 單次 Windows PALM 列舉 PASS。下一個未做的步驟是 6A 離線取檔。** 先看下方「Phase 04 剩餘工作執行順序」和「剩餘工作與通過條件」。5B 及更早單次授權均已用完，保留所有鎖及原始證據。下列提案本身不構成授權，依新對話使用者明示的範圍執行。未核准前不操作裝置、不啟動監聽或 HotSync。停在 Phase 04。
 
 - **最新狀態。** 2026-12-21 約 22:16（UTC+8）SJ30 與主機正常結束，無殘留監聽或程序。使用者確認專用卡已安全取出並保持 LOCK，無異常。SmallCard 本次 volRefNum 為 0007，前次 0006，後續需重新列舉。
@@ -46,6 +48,12 @@
 **本次交接檢查。** 基準 `3271318`，僅更新本檔。六個本機檔案雜湊與 `git diff --check` PASS。harness-validator retrospective（allow 僅本檔）exit 1，四項 OUTSIDE_APPROVAL 為接手前的未追蹤內容，NO_RECOGNIZED_COMPLETION 對應 Phase 04 尚未結案。Harness 仍為 `UNVERIFIED`。未啟動監聽或實測，6A 尚未開始。
 
 ### SJ30 下一輪工作與授權界線
+
+#### P04-SJ30-6A　離線取檔（2026-12-22）
+
+- 增量前 `761fb75`。使用者核准 Phase 04 全部剩餘步驟 6A～9，逐步通過才續行，異常即停、不重試。以下先前待核准文字為歷史狀態。僅提交本檔，四項未追蹤內容保留。六個交接檔案及 net.py、diagnostic.py 雜湊均符合。
+- Verification: `python -u -B target/m7-vfs/sj30-6a-pusvd8wt/check.py` PASS。原版 pilot-xfer.c 728–799、dlp.c 4154–4206 及合成探測確認取檔兩次 2e，再 55、56（接受 d9）、57、44 唯讀、4c、5c。原版回環 PID 63048、44712 分別取 ZERO.BIN 0 bytes、SAMPLE.BIN 131073 bytes，與 verify.json 一致。空檔直接 09 關檔，合成 1024 bytes 分框時讀取 09、4a、8b，8d 關檔，兩次均正常結束。非實機分段證據。
+- 分拆、合併、錯號、截斷、超長、錯檔及模擬逾時符合預期。短讀宣告被拒，原版退出 1，0 bytes 殘檔隔離。未接觸實機，無殘留監聽。目錄內 bridge.py SHA-256 `d199a2b9bbdcacb15e549c4019c080a4b65a3b9d0a35c8aa3e523a2bea7ea3a8`，check.py `7517a0e7e83d93e5e98fd0223b37de6cf38fd7a047a51badd1997c7267755352`，tmpy2v8ycad.log `fc83806579c201ebc8856bfec8dd966e97282df71e9aafff940449da9d6e779e`。
 
 #### P04-SJ30-5B　單次 Windows PALM 單層列舉（2026-12-21）
 
