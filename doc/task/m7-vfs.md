@@ -2,24 +2,33 @@
 
 ## 實機交接
 
-**2026-12-20　M7 第二批停在 Phase 04。** SJ30 的 Linux 實機測試已核准移除，停止 WSL2 排查。先前獨立診斷（當時稱方案 A）的 Windows 原生 WinUSB 雙向 NET 交握、唯讀系統資訊、EndOfSync 及主機回復均通過。未修改原版 Windows NET 版已建置並通過離線啟動檢查。五格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
+**2026-12-21　M7 第二批停在 Phase 04。** SJ30 的 Linux 實機測試已核准移除，停止 WSL2 排查。先前獨立診斷（當時稱方案 A）的 Windows 原生 WinUSB 雙向 NET 交握、唯讀系統資訊、EndOfSync 及主機回復均通過。方案 C 的 P04-SJ30-2A 離線合成驗證通過，短讀斷線會留下部分檔。替代基準資格尚未核准。五格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
 
 ### 接手時先確認
 
-1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次交接前 HEAD 為 `5cc7d90`，既有四項未追蹤內容如下。本次只更新 `doc/task/m7-vfs.md`，接手以實際 HEAD 為準。
+1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次交接前 HEAD 與遠端為 `093dab4`，既有四項未追蹤內容如下。本次只提交 `doc/task/m7-vfs.md`，接手以實際 HEAD 為準。
 2. 保留未追蹤的 `.codex-attachments/`、`AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md`，以及已忽略的 `graphify-out/`、`target/`。照片、ROM、快照、私人資料、封包和本機實驗副本不提交。先前 m130 交接時已確認沒有進行中的 Windows 轉送或 WSL pilot-xfer 程序，COM8 已釋放，SD 卡已從 Windows 安全退出。
 3. 本次先複核下表 SJ30 紀錄，不重跑 m130、T615C 或其他機型。大型紀錄與封包用 Context Mode 分析。跨模組分析依 AGENTS.md 使用 Graphify，優先重用本機圖譜，再對照原始碼。每個可驗證增量更新本檔並提交推送。未經核准不改傳輸架構、矩陣或驗收條件。
 
 ### SJ30 下一輪工作與授權界線
 
-**下一步建議 P04-SJ30-2A，尚待使用者明確核准。** 本輪核准僅到 P04-SJ30-1B，已完成。若新訊息未核准 2A，先提出方案 C 的離線測試計畫並等候確認。不要重建工具鏈或重跑下方已用完單次授權的 WinUSB 診斷。
+**使用者已核准並完成 P04-SJ30-2A 離線範圍。下一步建議 P04-SJ30-2B，待另行核准。** 先裁定是否允許方案 C 作為候選替代基準。若另獲單次無卡實機授權，再接入 WinUSB，限定原版 `-D / -l`，核對原版 Hello、交握、ReadSysInfo、OpenConduit、無卡回覆、EndOfSync、雙向原始位元組及主機回復。錯號、期限屆滿或未預期命令即停止，不代答或重試。勿重建工具鏈或重跑已用完授權的獨立診斷。
 
-1. **方案 C 離線驗證範圍（待核准）。** 在新的 `target/m7-vfs/` 子目錄，以合成 USB 端及既有唯讀證據測試透明轉送，重用下方原版執行檔。限本機回環 `-p net:127.0.0.1`（預設 TCP 14238），先確認監聽位址及程序隔離。依 NET 長度拆合 TCP 串流，雙向逐位元組比對，不能改寫、補造或代答。驗證分段、合併、短讀、截斷、逾時、錯號與停止清理。保留命令、退出碼、框長、交易 ID 及輸出摘要。
+1. **方案 C 離線驗證範圍（已完成）。** 在新的 `target/m7-vfs/` 子目錄，以合成 USB 端及既有唯讀證據測試透明轉送，重用下方原版執行檔。限本機回環 `-p net:127.0.0.1`（預設 TCP 14238），先確認監聽位址及程序隔離。依 NET 長度拆合 TCP 串流，雙向逐位元組比對，不能改寫、補造或代答。驗證分段、合併、短讀、截斷、逾時、錯號與停止清理。保留命令、退出碼、框長、交易 ID 及輸出摘要。
 2. **授權界線。** 方案 C 的替代基準資格、實機及卡片操作均另行核准，m130 例外不延伸。未核准不實作轉送、不啟動監聽、不接觸 USB、HotSync 或卡片、不要求操作掌機、不改原版、Rust、驅動、系統或 Scoop 配置，不引入 libusb 相容層。停止 SJ30 Linux、WSL2、usbipd 及 USB/IP 排查。保留五格，停在 Phase 04。
 
 PEG-SJ30 仍為第三台候選。使用者已確認有空白專用 **16 MB Memory Stick** 及支援的讀卡機，不必再詢問或購買。主機尚未確認卡片身分、容量與空白狀態，掌機掛載亦待驗證。
 
 **卡片後續另行授權。** 先唯讀辨認卡片與空白狀態，遇私人資料、初始化或格式化要求即停。經確認寫入範圍後才逐檔建立 `PALM/EMPTY`、`PALM/PAGES/F0000.TXT` 至 `F1535.TXT`、`PALM/zero.bin` 及 `PALM/sample.bin`（131073 bytes）。首次掛卡記錄系統新增目錄與來源摘要。原版基準需涵蓋列卡、卡根、PALM、兩種取檔、重連及來源複核。另查 VFSFileRead 回覆後的 NET 資料框、短讀及下一命令交易 ID。沿用已核准列舉例外，不在收藏機重現已知崩潰。
+
+### SJ30 方案 C 離線透明轉送（P04-SJ30-2A）
+
+- Verification: `python -u -B target/m7-vfs/sj30-2a-kohopwgt/check.py short zero sample` PASS，exit 0。該目錄的 check.py（SHA-256 `b35ad9836ddd694f539096b42d0b5b0aa59fdb228ab0fb013e6bb8f3cb454782`）、final.log、各次獨立輸出及探索紀錄只留本機。核對下方 exe SHA-256，僅子程序 PATH 前置隔離的 root/usr/bin。每次新空目錄執行 `pilot-xfer.exe -p net:127.0.0.1 -D /M7CARD/PALM -f <檔名>`。netstat -ano 確認埠先空閒、唯一監聽為 127.0.0.1:14238 且 PID 等於子程序才連線。依序 PID 56864、49376、5020，逐次回收並確認監聽消失，末次複核無殘留程序。
+- 合成端從 sj30-net-yb1jfcap/live.log 取 NET 喚醒、交握及系統資訊回覆，另產生合成 VFS 回覆及結束框。轉送函式只依 6-byte 標頭、類型 01、預期 ID 及長度 1–66559 收滿後原樣送出，兩方向逐框逐位元組比對。含標頭喚醒 28、Hello 56、回覆 56、Confirm 52、回覆 14，均 ff。原版 Hello 本體偏移 30–33 保留 c0 a8 a5 1f。ReadSysInfo 00 為 14/40，兩次 OpenConduit 01、02。合成串流一次送兩框、每次限讀 1 byte 仍完整分框。標頭及本體截斷、停送逾時、錯號、零長、過長均攔下，目的端收到 0 bytes。
+- sample.bin 來源為 SHAKE-256(`SJ30-2A`) 前 131073 bytes，與取回檔逐位元組相同，SHA-256 `7f3d2d4ee831817020cecc5888a30cf80a78a90934086659d37f52472fd17247`。0x47 請求 18、0xc7 回覆 16，09、4a 各另接 64 × 1030，8b 接 1 × 7，資料沿用該次 ID。8d 關檔、ff 結束，合成端往原版 132196 bytes，反向 309。zero.bin 取回 0 bytes，無 0x47，09 關檔、ff 結束。兩次原版 exit 0。
+- **短讀負例。** short.bin 宣告檔長 131073，首次請求 65536，回報並送出 65535。3 秒內未收到下一命令，測試端依期限斷線，原版輸出 65535 bytes、exit 3328，留下與來源前綴相同的部分檔。這是測試端期限，未量到原版自身逾時。後續取檔須隔離輸出，檢查完整長度、SHA-256 與正常收尾。初試 run1.log 為 socketpair 測試程式錯誤，修正後 run2.log 通過。verify.log 原假設中止會留空檔，實際強制停止亦留下 65535 bytes，final.log 改為先觀察斷線後自然退出。
+- 未接 USB、HotSync 或實體卡，未動原版與 Rust，未執行跨平台建置或模擬器回歸。合成端不驗證實機對原版 Hello 的接受度、USB 分包或真實卡片行為。
+- `git diff --check` PASS。harness-validator retrospective（base 093dab4，allow 僅本檔）exit 1，OUTSIDE_APPROVAL 為上述四項既有未追蹤內容，未提交。NO_RECOGNIZED_COMPLETION 對應尚未結案的 Phase 04。Harness 仍為 `UNVERIFIED`。
 
 ### SJ30 原版 Windows NET 建置與離線評估（已完成）
 
