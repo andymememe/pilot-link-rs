@@ -2,21 +2,31 @@
 
 ## 實機交接
 
-**2026-12-20　M7 第二批停在 Phase 04。** SJ30 的 Linux 實機測試已核准移除，停止 WSL2 排查。方案 A 的 Windows 原生 WinUSB 雙向 NET 交握、唯讀系統資訊、EndOfSync 及主機回復均通過。五格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
+**2026-12-20　M7 第二批停在 Phase 04。** SJ30 的 Linux 實機測試已核准移除，停止 WSL2 排查。先前獨立診斷（當時稱方案 A）的 Windows 原生 WinUSB 雙向 NET 交握、唯讀系統資訊、EndOfSync 及主機回復均通過。未修改原版 Windows NET 版已建置並通過離線啟動檢查。五格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
 
 ### 接手時先確認
 
-1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次交接前本機及 origin 均為 `b5c8a02`，既有四項未追蹤內容如下。本次只更新 `doc/task/m7-vfs.md`，接手以實際 HEAD 為準。
+1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次交接前 HEAD 為 `5cc7d90`，既有四項未追蹤內容如下。本次只更新 `doc/task/m7-vfs.md`，接手以實際 HEAD 為準。
 2. 保留未追蹤的 `.codex-attachments/`、`AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md`，以及已忽略的 `graphify-out/`、`target/`。照片、ROM、快照、私人資料、封包和本機實驗副本不提交。先前 m130 交接時已確認沒有進行中的 Windows 轉送或 WSL pilot-xfer 程序，COM8 已釋放，SD 卡已從 Windows 安全退出。
 3. 本次先複核下表 SJ30 紀錄，不重跑 m130、T615C 或其他機型。大型紀錄與封包用 Context Mode 分析。跨模組分析依 AGENTS.md 使用 Graphify，優先重用本機圖譜，再對照原始碼。每個可驗證增量更新本檔並提交推送。未經核准不改傳輸架構、矩陣或驗收條件。
 
 ### SJ30 下一輪工作與授權界線
 
-**先做原版 Windows USB 離線可行性評估。** PEG-SJ30 是第三台實機的優先候選，尚待確認。使用者選擇 A，確認現有 **16 MB Memory Stick 空白且可專供 M7 使用**，已有支援的讀卡機。這是使用者提供的資訊，卡片型號、實際容量、空白狀態及 SJ30 掛載相容性尚未由主機或掌機驗證。先沿用現有設備，無須再詢問是否願意提供專用卡。方案 A 的單次 HotSync 核准已用完。
+**下一步建議 P04-SJ30-2A，尚待使用者明確核准。** 本輪核准僅到 P04-SJ30-1B，已完成。若新訊息未核准 2A，先提出方案 C 的離線測試計畫並等候確認。不要重建工具鏈或重跑下方已用完單次授權的 WinUSB 診斷。
 
-1. **離線核對。** 唯讀檢查本機 `G:\Reference\pilot-link-0.12.5` 的 Windows 建置條件、既有執行檔與 USB backend 能否沿用 WinUSB。原版 `libpisock/usb.c` 已列 054c:0066，預設 generic 走 04，`libpisock/libusb.c` 初始化失敗會關閉裝置。先前 04 曾報 WinError 31，獨立診斷走 03、01 成功，尚不能推定原版實測結果。Rust `src/protocol/usb.rs` 尚未匹配 0066。
-2. **交付評估。** 核對 `src/pilot-xfer.c`、`libpisock/connect.c`、`net.c`、`dlp.c` 及 `include/pi-dlp.h`，列出連線、列卡、取檔、收尾的實際命令與副作用。優先評估未修改原版。若受阻，提出僅調整 USB 初始化的隔離副本方案、證據限制及待核准事項。m130 例外不延伸至 SJ30。未核准前不實作、不建置、不啟動等待或實測、不要求插卡、不讀寫卡片、不改驅動或安裝套件。停止 SJ30 Linux、WSL2、usbipd 及 USB/IP 排查。
-3. **後續另行授權。** 先唯讀辨認卡片與空白狀態，遇私人資料、初始化或格式化要求即停。經確認寫入範圍後才逐檔建立 `PALM/EMPTY`、`PALM/PAGES/F0000.TXT` 至 `F1535.TXT`、`PALM/zero.bin` 及 `PALM/sample.bin`（131073 bytes）。首次掛卡記錄系統新增目錄與來源摘要。原版基準需涵蓋列卡、卡根、PALM、兩種取檔、重連及來源複核。另查 VFSFileRead 回覆後的 NET 資料框、短讀及下一命令交易 ID。沿用已核准列舉例外，不在收藏機重現已知崩潰。
+1. **方案 C 離線驗證範圍（待核准）。** 在新的 `target/m7-vfs/` 子目錄，以合成 USB 端及既有唯讀證據測試透明轉送，重用下方原版執行檔。限本機回環 `-p net:127.0.0.1`（預設 TCP 14238），先確認監聽位址及程序隔離。依 NET 長度拆合 TCP 串流，雙向逐位元組比對，不能改寫、補造或代答。驗證分段、合併、短讀、截斷、逾時、錯號與停止清理。保留命令、退出碼、框長、交易 ID 及輸出摘要。
+2. **授權界線。** 方案 C 的替代基準資格、實機及卡片操作均另行核准，m130 例外不延伸。未核准不實作轉送、不啟動監聽、不接觸 USB、HotSync 或卡片、不要求操作掌機、不改原版、Rust、驅動、系統或 Scoop 配置，不引入 libusb 相容層。停止 SJ30 Linux、WSL2、usbipd 及 USB/IP 排查。保留五格，停在 Phase 04。
+
+PEG-SJ30 仍為第三台候選。使用者已確認有空白專用 **16 MB Memory Stick** 及支援的讀卡機，不必再詢問或購買。主機尚未確認卡片身分、容量與空白狀態，掌機掛載亦待驗證。
+
+**卡片後續另行授權。** 先唯讀辨認卡片與空白狀態，遇私人資料、初始化或格式化要求即停。經確認寫入範圍後才逐檔建立 `PALM/EMPTY`、`PALM/PAGES/F0000.TXT` 至 `F1535.TXT`、`PALM/zero.bin` 及 `PALM/sample.bin`（131073 bytes）。首次掛卡記錄系統新增目錄與來源摘要。原版基準需涵蓋列卡、卡根、PALM、兩種取檔、重連及來源複核。另查 VFSFileRead 回覆後的 NET 資料框、短讀及下一命令交易 ID。沿用已核准列舉例外，不在收藏機重現已知崩潰。
+
+### SJ30 原版 Windows NET 建置與離線評估（已完成）
+
+- **P04-SJ30-1。** `target/m7-vfs/sj30-net-build-x18ryih6/` 的 MinGW 建置在 pilot-xfer.c:35 缺 netinet/in.h、inet.c:35 缺 sys/socket.h。原版直接 USB 需要舊式 usb_open 等 API，現有 QEMU libusb-1.0.dll 不匯出這組符號。原版 054c:0066 預設 04 失敗會關閉後繼續搜尋，不自動改用 03。原版直接 USB 及只改初始化的隔離方案仍為 `UNVERIFIED`，不能把先前 WinError 31 當成原版實測。Rust 尚未匹配 0066。
+- **P04-SJ30-1B 離線 PASS。** 本機 `target/m7-vfs/sj30-msys-m0zcics_/`，31 個官方套件 SHA-256 及簽章通過，534 個原版檔案複核一致。隔離 MSYS2 GCC 16.2.0，config.guess 無法辨認 MSYS，指定 GCC 回報的 x86_64-pc-cygwin 後成功。原始碼未改，內附 popt，停用直接 USB。編譯有 49 筆警告。詳見 verification.log、packages.json、source-sha256.json、logs/commands.log、logs/pe.log、logs/symbols.log、logs/version.log、logs/help.log。
+- **重用產物。** 上述目錄內 `pilot-link-0.12.5/src/pilot-xfer.exe`，SHA-256 `6e181154f24ec0a638dc894761650a054f5c7dc35c14fd371ede518af19185f3`。僅在子程序 PATH 優先放同目錄樹的 `root/usr/bin`（msys-2.0.dll），勿改全域設定。已核對 PE x64、NET/VFS 符號、--version 0.12.5 與 --help 均 exit 0。未監聽、未連線，原版交握及讀卡仍未驗證。
+- **轉送核對重點。** 原版 Hello 本體偏移 30–33 為 c0 a8 a5 1f，獨立診斷為全零，Confirm 相同。保留原版值。plu_connect 會 ReadSysInfo、OpenConduit，取檔再開 conduit，pi_close 在仍連線時送 EndOfSync(0)。限定 -C、-D 配 -l 或 -f，未見直接讀私人資料庫或寫同步日誌，掌機自身狀態變更未知。取檔會截斷同名本機檔，使用新空目錄。0x47 的 DLP 回覆後另有資料框，對照本檔 T615C 的 09 → 4a → 8b → 8d、收尾 ff 和短讀逾時紀錄，不能只看 exit 0。
 
 ### SJ30 方案 A 單次實測結果
 
