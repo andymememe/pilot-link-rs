@@ -23,7 +23,8 @@ PEG-SJ30 仍為第三台候選。使用者已確認有空白專用 **16 MB Memor
 
 ### SJ30 方案 C 單次無卡實測（P04-SJ30-2B）
 
-- 2026-12-21 使用者分別核准方案 C 替代基準及單次無卡實測。計畫與授權紀錄已更新，harness-validator planning（兩份 Markdown 提案）及 `git diff --check` PASS。尚未啟動實機等待。下一步先在本機隔離目錄驗證無卡命令順序與停止條件，再通知使用者按一次 HotSync。
+- 2026-12-21 使用者分別核准方案 C 替代基準及單次無卡實測。計畫與授權紀錄已更新，harness-validator planning（兩份 Markdown 提案）及 `git diff --check` PASS。增量前 HEAD 00e4110。
+- Verification: `python -u -B target/m7-vfs/sj30-2b-hgfgw209/bridge.py offline` PASS，exit 0，見同目錄 offline.log。只重用舊診斷的裝置開關、身分及競用檢查、期限與回復函式，未重跑獨立交握。沿用 2A 的 exe 雜湊及回環 PID 核對，僅容許離線核對過的六個主機框。合成零磁碟區回覆 d5 01 00 00 20 02 00 00，原版 `-p net:127.0.0.1 -D / -l` 顯示 No such directory 並退出 0。非零磁碟區、錯誤與空回覆均拒絕。準備以同目錄 bridge.py once 等待 180 秒，偵測後限 30 秒，保留 once.lock，不重試。
 
 ### SJ30 方案 C 離線透明轉送（P04-SJ30-2A）
 
