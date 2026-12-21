@@ -2,24 +2,33 @@
 
 ## 實機交接
 
-**2026-12-21　M7 第二批停在 Phase 04。** SJ30 的 Linux 實機測試已核准移除，停止 WSL2 排查。先前獨立診斷（當時稱方案 A）的 Windows 原生 WinUSB 雙向 NET 交握、唯讀系統資訊、EndOfSync 及主機回復均通過。方案 C 的 P04-SJ30-2A 離線合成驗證通過，短讀斷線會留下部分檔。使用者核准方案 C 為 SJ30 Windows 替代基準，修正後另行核准的單次無卡實測已通過。原版收到 0x290D，實機 EndOfSync 與主機回復成功。專用卡已新增並讀回驗證全部測試資料。SJ30 首次防寫掛卡及來源複核已通過，Windows 首次掛卡列卡在 VolumeInfo 回覆檢查中止，離線修正及另行核准的單次 Windows 列卡實測均通過。卡根離線合成通過。實機卡根、PALM、取檔、重連及最終來源複核待驗。五格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
+**2026-12-21　M7 第二批停在 Phase 04。** SJ30 的 Linux 實機測試已核准移除，停止 WSL2 排查。先前獨立診斷（當時稱方案 A）的 Windows 原生 WinUSB 雙向 NET 交握、唯讀系統資訊、EndOfSync 及主機回復均通過。方案 C 的 P04-SJ30-2A 離線合成驗證通過，短讀斷線會留下部分檔。使用者核准方案 C 為 SJ30 Windows 替代基準，修正後另行核准的單次無卡實測已通過。原版收到 0x290D，實機 EndOfSync 與主機回復成功。專用卡已新增並讀回驗證全部測試資料。SJ30 首次防寫掛卡及來源複核已通過，Windows 首次掛卡列卡在 VolumeInfo 回覆檢查中止，離線修正及另行核准的單次 Windows 列卡實測均通過。卡根離線合成及 Windows 單次實測均通過。PALM、、取檔、重連及最終來源複核待驗。五格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
 
 ### 下個 session 從這裡開始
 
-**P04-SJ30-4A 卡根離線合成 PASS，等待另行核准 4B 單次卡根實測。** 保留所有鎖及原始證據，不得重跑卡片寫入、無卡或列卡實測。未核准前只讀專案與本機證據，不操作卡片、不啟動監聽或 HotSync、不進入 Phase 05。
+**P04-SJ30-4B 單次 Windows 卡根列舉 PASS，授權已用完，等待使用者核准下一步。** 保留所有鎖及原始證據，不得重跑寫卡、無卡、列卡或卡根實測。未核准前只讀專案與本機證據，不操作卡片、不啟動監聽或 HotSync、不進入 Phase 05。
 
-- **最新狀態。** 2026-12-21 約 21:45（UTC+8）掌機與主機均正常結束，無殘留監聽或程序。使用者確認專用卡已安全取出並保持 LOCK，無異常。原版列出 `/SmallCard`，插槽 1。本次 volRefNum 為 0005，前次為 0004，後續必須重新列舉。
+- **最新狀態。** 2026-12-21 約 22:08（UTC+8）SJ30 與主機正常結束，無殘留監聽或程序。使用者確認專用卡已安全取出並保持 LOCK，無異常。SmallCard 本次 volRefNum 為 0006，前次 0005，後續需重新列舉。
 - **本機證據。** 以下路徑相對於 `target/m7-vfs/`。先看 `sj30-ms-gw0youw7/verify.json` 與下方來源摘要，保留 started.lock，勿重跑 write。已驗證 1538 個新增檔案，保留原有目錄、MEMSTICK.IND、PALM/volInfo.txt 及 Windows 系統目錄。核對既有項目只看中繼資料。沿用 Phase 04 的 sample.bin，勿混用 2A 合成端的不同內容。
 - **轉送限制。** 重用 `sj30-msys-m0zcics_/pilot-link-0.12.5/src/pilot-xfer.exe`，建置與雜湊見下文。`sj30-2b-fix-l6t0lbti/bridge.py` 的 volume 檢查只接受零筆或 0x290D。它會攔下正常掛卡回覆，不能直接用於掛卡。保留 once.lock 和原始證據。
-- **下一步待核准。** 4B 限原版 `-D /SmallCard -l` 一次，須明確涵蓋下方逐項唯讀開啟及中繼資料查詢。4A 無實機入口，另用隔離目錄與獨立 once.lock，保留 WinUSB 身分、競用、期限及回復檢查。保持 LOCK，READY 後才按一次 Local USB HotSync，異常即停、不重試。不可讀取檔案內容或列子目錄。勿在收藏機重現空目錄或跨頁列舉崩潰。
+- **下一步待核准。** 建議先離線評估 `/SmallCard/PALM` 單層列舉。4A 轉送程式僅允許卡根，4B 授權不含列子目錄或讀取檔案內容。勿在收藏機重現原版空目錄或跨頁列舉崩潰。
 
 ### 接手時先確認
 
-1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，4A 前 HEAD 為 `1189141`，既有四項未追蹤內容如下。本次只提交 `doc/task/m7-vfs.md`，接手以實際 HEAD 為準。
+1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，4B 前 HEAD 為 `0240116`，既有四項未追蹤內容如下。本次只提交 `doc/task/m7-vfs.md`，接手以實際 HEAD 為準。
 2. 保留未追蹤的 `.codex-attachments/`、`AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md`，以及已忽略的 `graphify-out/`、`target/`。照片、ROM、快照、私人資料、封包和本機實驗副本不提交。先前 m130 交接時已確認沒有進行中的 Windows 轉送或 WSL pilot-xfer 程序，COM8 已釋放，SD 卡已從 Windows 安全退出。
 3. 先複核下方 SJ30 紀錄，不重跑 m130、T615C 或其他機型。大型紀錄與封包用 Context Mode 分析。跨模組分析依 AGENTS.md 使用 Graphify，優先重用本機圖譜，再對照原始碼。每個可驗證增量更新本檔並提交推送。未經核准不改傳輸架構、矩陣或驗收條件。
 
 ### SJ30 下一輪工作與授權界線
+
+#### P04-SJ30-4B　單次 Windows 卡根列舉（2026-12-21）
+
+- 使用者核准一次，允許唯讀開啟已知卡根項目及查詢中繼資料。使用者確認 16 MB Memory Stick 保持 LOCK，Card Info 顯示 SmallCard、15.0MB、唯讀。僅本機 `target/m7-vfs/sj30-4b-s26mjy6e/`，保留獨立 once.lock、live.log、live.err、result.txt。bridge.py 與 4A 雜湊相同，mounted.py 僅替換預期雜湊，SHA-256 `1bf20c7d08e9fa380d6e88b6f827b30a87f188c0cdca8c49f55c37a876347bdf`。
+- Verification: `python -B target/m7-vfs/sj30-4b-s26mjy6e/mounted.py once` PASS。UTC+8 22:07:26 READY 後通知使用者按一次 Local USB HotSync，22:07:47 偵測唯一 SJ30。描述元、alt、身分、WinUSB、競用、分享及 Visor 檢查通過。原版 `pilot-xfer.exe -p net:127.0.0.1 -D /SmallCard -l` PID 61428 僅監聽 127.0.0.1:14238。02 列舉 0006、03 資訊 d9、04 標籤 SmallCard、05 唯讀開 /、06 查屬性。交易 07 的 51 使用游標 0、預算 16648，回 ffffffff 及四筆。交易 18（十六進位）同一卡根控制代碼、游標 ffffffff、預算 1048，回 ffffffff 及零筆。關閉卡根，ff EndOfSync(0) 成功。
+- 名稱及類型符合 3C 來源，各一次。依序為 MEMSTICK.IND（檔案，屬性 0x03，0 bytes）、PALM、Mp3（目錄，均 0x10）、System Volume Information（目錄，0x16）。屬性在低位。各項依序唯讀開啟、查大小、查修改日期、關閉。三個目錄查大小均回 0x2A12，符合 4A 已驗證例外，原版印出的 4 不採用。僅卡根收到兩次 51，無子目錄列舉、檔案內容讀取或寫卡命令。
+- live.log SHA-256 `fe5325ebf305ffa55901f91be436b5a7fbef451a1de4055dba02fdac03ee757e`。USB 與轉送資料逐位元組一致，含 NET 標頭 OUT 29 框 546 bytes、IN 30 框 598 bytes。命令順序、交易 ID、唯讀模式 0002、路徑、寫出長度及原版 exe 雜湊核對通過。22:07:50 WinUsb_Free、CloseHandle 成功，22:07:51 host restored PASS。原版、子程序、外層均 exit 0，live.err 空，無殘留程序或監聽。使用者確認同步成功並安全取卡，維持 LOCK。未重試，未修改原版或 Rust。
+
+- `git diff --check` PASS。harness-validator retrospective（base 0240116，allow 僅本檔）exit 1。四項 OUTSIDE_APPROVAL 均為既有未追蹤內容，NO_RECOGNIZED_COMPLETION 對應 Phase 04 尚未結案。Harness 仍為 `UNVERIFIED`。
 
 #### P04-SJ30-4A　卡根列舉離線合成（2026-12-21）
 
