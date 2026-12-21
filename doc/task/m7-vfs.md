@@ -2,23 +2,30 @@
 
 ## 實機交接
 
-**2026-12-21　M7 第二批停在 Phase 04。** SJ30 的 Linux 實機測試已核准移除，停止 WSL2 排查。先前獨立診斷（當時稱方案 A）的 Windows 原生 WinUSB 雙向 NET 交握、唯讀系統資訊、EndOfSync 及主機回復均通過。方案 C 的 P04-SJ30-2A 離線合成驗證通過，短讀斷線會留下部分檔。使用者核准方案 C 為 SJ30 Windows 替代基準，修正後另行核准的單次無卡實測已通過。原版收到 0x290D，實機 EndOfSync 與主機回復成功。專用卡已新增並讀回驗證全部測試資料。SJ30 首次防寫掛卡及來源複核已通過，Windows 首次掛卡列卡在 VolumeInfo 回覆檢查中止，離線修正及另行核准的單次 Windows 列卡實測均通過。卡根離線合成及 Windows 單次實測均通過。PALM 單層列舉離線合成及 Windows 單次實測均通過。取檔、重連及最終來源複核待驗。三格實機的 Rust 驗證仍為 `UNVERIFIED`，未開始 Phase 05、06。
+### Phase 04　步驟 9 基準結論（2026-12-22）
 
-### 下個 session 從這裡開始
+Status: Complete
 
-**2026-12-22　步驟 8 PASS。卡已安全退出，下一步 9 僅核對證據。**
+Verification: `python -B target/m7-vfs/sj30-6a-pusvd8wt/review.py` PASS。複核 m130 兩平台紀錄、來源與短讀前綴、SJ30 三次轉送及輸出。`git diff --check 761fb75` PASS。此狀態僅指 Phase 04 基準工作。
 
-**2026-12-22　7 PASS。下一步 8。插卡前唯一 MS/MS-Pro 為 No Media。 前次單次鎖保留，不得重跑。**
+使用者核准 6A～9，基準 `761fb75`，步驟 9 前 `631fdde`。**Phase 04 三格基準與連線條件已達成。** 6A～8 已完成，三次單次 HotSync 均已用完，裝置正常結束，卡已退出並由使用者取出保持 LOCK。保留所有鎖及原始證據。停止於 Phase 04，未進入 Phase 05。三格 Rust VFS、Phase 06 與里程碑驗收仍待辦。下方較早的提案、待驗與格數以本節為準。
 
-**2026-12-22　6C PASS。下一步 7 重連。 前次單次鎖保留，不得重跑。**
+| 必要格 | 連線及基準證據（相對 target/m7-vfs/） |
+|---|---|
+| m130 Windows | `offline-p04-qKHTHtzM/rust-od8fgado/windows-real-1.log` 原生 COM8 CMP 9600、DLP 1.2、結束及關埠通過。依核准規則引用下列相同裝置、卡及傳輸的基準。 |
+| m130 PilotLinkM1 | `m130-serial-jjs8ig01/check-m130-final.log` 清單、空檔、取檔與重連通過。原版長標頭失敗仍保留，僅 sample.bin 引用核准隔離副本 `diag-rmh41ndy`。前後 tree.json、files.json 再比對一致。 |
+| SJ30 Windows | 方案 C 原版回環至 WinUSB。3D、4B、5B 列卡及目錄，6B、6C 取回兩檔，7 重連、8 來源複核均通過，詳見下方同編號紀錄。 |
 
-**2026-12-22　6B PASS。下一步 6C。 前次單次鎖保留，不得重跑。**
+**傳輸可行性與 Phase 05 缺口。** Graphify 定位後核對 src/protocol 原始碼。現有連線可承載協定，但 `dlp.rs` 的 requests 及兩種 request 只接單一回覆。需在同一工作階段驗證 c7 計數、接足同號資料並核對最終檔長。空檔不讀，錯號、零進展、越界、缺框或逾時均不得算成功。傳輸失步即停止使用該連線。
 
-**2026-12-22　6A 通過，已核准 6A～9。下一步 6B，使用者已確認 SmallCard 15.0 MB 唯讀與 USB 就緒。下方 5B 交接為歷史紀錄。**
+- Serial 實測 12、13、14（十六進位）每次 c7 與另一則 PADP 資料同號，15 關檔。`padp.rs` 平常加 2，整則上限 65535。需處理固定編號及恢復，按剩餘檔長和期限縮小請求。原版 65536 bytes 在 9600 baud 超出預設 30 秒。較小請求仍待 Rust 實測。
+- NET 實測 09、4a、8b → 8d。每個完整資料框與回覆均計入下一命令編號，資料框沿用請求號。`net.rs` 每次只推進 1。`usb.rs` 已分流至 NetSession，但 profile 未匹配 SJ30 的 054c:0066，現有 Standard 查詢 04 也不同於實測 Visor 03、01。Phase 05 需納入該機型辨識與初始化，保留其他機型行為。方案 C 不代表 Rust 已支援此裝置。
+- 短讀反例：m130 實機 `real-short-0iu0jfvu` 尾段請求 2、回報 1、未見資料框。僅 PTY 合成收到 1 byte。T615C 模擬器 `net-short-EpukJque` 宣告 2 後逾時。兩次失敗實驗均僅留 131072 bytes，不能推定裝置內部原因或 SJ30 短讀行為。未另做實機故障注入。
 
-**P04-SJ30-5B 單次 Windows PALM 列舉 PASS。下一個未做的步驟是 6A 離線取檔。** 先看下方「Phase 04 剩餘工作執行順序」和「剩餘工作與通過條件」。5B 及更早單次授權均已用完，保留所有鎖及原始證據。下列提案本身不構成授權，依新對話使用者明示的範圍執行。未核准前不操作裝置、不啟動監聽或 HotSync。停在 Phase 04。
+**Harness：UNVERIFIED。** `harness-validator --stage retrospective --base 761fb75`（allow 與 log 僅本檔，plan 為 doc/milestone/m7-vfs.md）辨識一項完成紀錄，exit 1。四項 OUTSIDE_APPROVAL 均為開工前已存在的未追蹤內容：.codex-attachments/ 下的 image-1797698446494.jpg、AGENTS.md、pilot-link-0.12.5.code-workspace、status.md。未修改或提交，未擴大 allow。初次缺少標準完成欄位的問題已補正。此檢查仍未通過，下一階段前須處理範圍判定。未修改正式程式，本輪未重跑 Cargo、雙平台建置或模擬器。
 
-- **最新狀態。** 2026-12-21 約 22:16（UTC+8）SJ30 與主機正常結束，無殘留監聽或程序。使用者確認專用卡已安全取出並保持 LOCK，無異常。SmallCard 本次 volRefNum 為 0007，前次 0006，後續需重新列舉。
+### 交接與原始證據
+
 - **本機證據。** 以下路徑相對於 `target/m7-vfs/`。先看 `sj30-ms-gw0youw7/verify.json` 與下方來源摘要，保留 started.lock，勿重跑 write。已驗證 1538 個新增檔案，保留原有目錄、MEMSTICK.IND、PALM/volInfo.txt 及 Windows 系統目錄。核對既有項目只看中繼資料。沿用 Phase 04 的 sample.bin，勿混用 2A 合成端的不同內容。
 - **轉送限制。** 重用 `sj30-msys-m0zcics_/pilot-link-0.12.5/src/pilot-xfer.exe`，建置與雜湊見下文。`sj30-2b-fix-l6t0lbti/bridge.py` 的 volume 檢查只接受零筆或 0x290D。它會攔下正常掛卡回覆，不能直接用於掛卡。保留 once.lock 和原始證據。
 - **現行矩陣。** 2026-12-21 使用者核准移除全部實機 Wi-Fi 測試。Tungsten C 兩格因[硬體限制](#tungsten-c-無線網路硬體限制)排除，不計通過，不再要求 AP 或阻擋 Phase 04。以下舊紀錄的五格、六格及暫停說法已由[三格計畫](../milestone/m7-vfs.md#驗證計畫)取代。
@@ -283,6 +290,8 @@ PEG-SJ30 仍為第三台候選。2026-12-21 使用者最初核准透過 Windows 
 Linux 實驗與清理證據保留在文末歷史紀錄。自 `8e35790` 起 SJ30 Linux 實機已移出矩陣，不再安排重測。
 
 ### 剩餘工作與通過條件
+
+以下為 6A 前的檢核清單，完成情況見最上方步驟 9。
 
 | 項目 | 已有證據 | 接手後要確認的事項 |
 |---|---|---|
