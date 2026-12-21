@@ -2,24 +2,28 @@
 
 ## 實機交接
 
-**2026-12-21　M7 第二批停在 Phase 04。** SJ30 的 Linux 實機測試已核准移除，停止 WSL2 排查。先前獨立診斷（當時稱方案 A）的 Windows 原生 WinUSB 雙向 NET 交握、唯讀系統資訊、EndOfSync 及主機回復均通過。方案 C 的 P04-SJ30-2A 離線合成驗證通過，短讀斷線會留下部分檔。替代基準資格尚未核准。五格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
+**2026-12-21　M7 第二批停在 Phase 04。** SJ30 的 Linux 實機測試已核准移除，停止 WSL2 排查。先前獨立診斷（當時稱方案 A）的 Windows 原生 WinUSB 雙向 NET 交握、唯讀系統資訊、EndOfSync 及主機回復均通過。方案 C 的 P04-SJ30-2A 離線合成驗證通過，短讀斷線會留下部分檔。使用者核准方案 C 為 SJ30 Windows 替代基準，另核准單次無卡實測。五格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
 
 ### 接手時先確認
 
-1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次交接前 HEAD 與遠端為 `093dab4`，既有四項未追蹤內容如下。本次只提交 `doc/task/m7-vfs.md`，接手以實際 HEAD 為準。
+1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次交接前 HEAD 與遠端為 `e47b89e`，既有四項未追蹤內容如下。本次只提交 `doc/milestone/m7-vfs.md` 與 `doc/task/m7-vfs.md`，接手以實際 HEAD 為準。
 2. 保留未追蹤的 `.codex-attachments/`、`AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md`，以及已忽略的 `graphify-out/`、`target/`。照片、ROM、快照、私人資料、封包和本機實驗副本不提交。先前 m130 交接時已確認沒有進行中的 Windows 轉送或 WSL pilot-xfer 程序，COM8 已釋放，SD 卡已從 Windows 安全退出。
 3. 本次先複核下表 SJ30 紀錄，不重跑 m130、T615C 或其他機型。大型紀錄與封包用 Context Mode 分析。跨模組分析依 AGENTS.md 使用 Graphify，優先重用本機圖譜，再對照原始碼。每個可驗證增量更新本檔並提交推送。未經核准不改傳輸架構、矩陣或驗收條件。
 
 ### SJ30 下一輪工作與授權界線
 
-**使用者已核准並完成 P04-SJ30-2A 離線範圍。下一步建議 P04-SJ30-2B，待另行核准。** 先裁定是否允許方案 C 作為候選替代基準。若另獲單次無卡實機授權，再接入 WinUSB，限定原版 `-D / -l`，核對原版 Hello、交握、ReadSysInfo、OpenConduit、無卡回覆、EndOfSync、雙向原始位元組及主機回復。錯號、期限屆滿或未預期命令即停止，不代答或重試。勿重建工具鏈或重跑已用完授權的獨立診斷。
+**P04-SJ30-2A 已完成。使用者核准方案 C 為替代基準，另核准 P04-SJ30-2B 單次無卡實測。** 先離線驗證，再接入 WinUSB，限定原版 `-D / -l`，核對原版 Hello、交握、ReadSysInfo、OpenConduit、無卡回覆、EndOfSync、雙向原始位元組及主機回復。錯號、期限屆滿或未預期命令即停止，不代答或重試。勿重建工具鏈或重跑已用完授權的獨立診斷。
 
 1. **方案 C 離線驗證範圍（已完成）。** 在新的 `target/m7-vfs/` 子目錄，以合成 USB 端及既有唯讀證據測試透明轉送，重用下方原版執行檔。限本機回環 `-p net:127.0.0.1`（預設 TCP 14238），先確認監聽位址及程序隔離。依 NET 長度拆合 TCP 串流，雙向逐位元組比對，不能改寫、補造或代答。驗證分段、合併、短讀、截斷、逾時、錯號與停止清理。保留命令、退出碼、框長、交易 ID 及輸出摘要。
-2. **授權界線。** 方案 C 的替代基準資格、實機及卡片操作均另行核准，m130 例外不延伸。未核准不實作轉送、不啟動監聽、不接觸 USB、HotSync 或卡片、不要求操作掌機、不改原版、Rust、驅動、系統或 Scoop 配置，不引入 libusb 相容層。停止 SJ30 Linux、WSL2、usbipd 及 USB/IP 排查。保留五格，停在 Phase 04。
+2. **授權界線。** 本次僅限上述單次無卡操作，卡片操作與追加實測須另行核准，m130 例外不延伸。未核准不實作轉送、不啟動監聽、不接觸 USB、HotSync 或卡片、不要求操作掌機、不改原版、Rust、驅動、系統或 Scoop 配置，不引入 libusb 相容層。停止 SJ30 Linux、WSL2、usbipd 及 USB/IP 排查。保留五格，停在 Phase 04。
 
 PEG-SJ30 仍為第三台候選。使用者已確認有空白專用 **16 MB Memory Stick** 及支援的讀卡機，不必再詢問或購買。主機尚未確認卡片身分、容量與空白狀態，掌機掛載亦待驗證。
 
 **卡片後續另行授權。** 先唯讀辨認卡片與空白狀態，遇私人資料、初始化或格式化要求即停。經確認寫入範圍後才逐檔建立 `PALM/EMPTY`、`PALM/PAGES/F0000.TXT` 至 `F1535.TXT`、`PALM/zero.bin` 及 `PALM/sample.bin`（131073 bytes）。首次掛卡記錄系統新增目錄與來源摘要。原版基準需涵蓋列卡、卡根、PALM、兩種取檔、重連及來源複核。另查 VFSFileRead 回覆後的 NET 資料框、短讀及下一命令交易 ID。沿用已核准列舉例外，不在收藏機重現已知崩潰。
+
+### SJ30 方案 C 單次無卡實測（P04-SJ30-2B）
+
+- 2026-12-21 使用者分別核准方案 C 替代基準及單次無卡實測。計畫與授權紀錄已更新，harness-validator planning（兩份 Markdown 提案）及 `git diff --check` PASS。尚未啟動實機等待。下一步先在本機隔離目錄驗證無卡命令順序與停止條件，再通知使用者按一次 HotSync。
 
 ### SJ30 方案 C 離線透明轉送（P04-SJ30-2A）
 
