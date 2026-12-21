@@ -2,24 +2,33 @@
 
 ## 實機交接
 
-**2026-12-21　M7 第二批停在 Phase 04。** SJ30 的 Linux 實機測試已核准移除，停止 WSL2 排查。先前獨立診斷（當時稱方案 A）的 Windows 原生 WinUSB 雙向 NET 交握、唯讀系統資訊、EndOfSync 及主機回復均通過。方案 C 的 P04-SJ30-2A 離線合成驗證通過，短讀斷線會留下部分檔。使用者核准方案 C 為 SJ30 Windows 替代基準，修正後另行核准的單次無卡實測已通過。原版收到 0x290D，實機 EndOfSync 與主機回復成功。專用卡已新增並讀回驗證全部測試資料。SJ30 首次防寫掛卡及來源複核已通過，Windows 掛卡列卡基準待驗。五格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
+**2026-12-21　M7 第二批停在 Phase 04。** SJ30 的 Linux 實機測試已核准移除，停止 WSL2 排查。先前獨立診斷（當時稱方案 A）的 Windows 原生 WinUSB 雙向 NET 交握、唯讀系統資訊、EndOfSync 及主機回復均通過。方案 C 的 P04-SJ30-2A 離線合成驗證通過，短讀斷線會留下部分檔。使用者核准方案 C 為 SJ30 Windows 替代基準，修正後另行核准的單次無卡實測已通過。原版收到 0x290D，實機 EndOfSync 與主機回復成功。專用卡已新增並讀回驗證全部測試資料。SJ30 首次防寫掛卡及來源複核已通過，Windows 首次掛卡列卡在 VolumeInfo 回覆檢查中止，基準未建立。五格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
 
 ### 下個 session 從這裡開始
 
-**P04-SJ30-3C 掛卡後來源複核 PASS，停在 Step 4 Windows 單次列卡實測前，等待使用者另行核准。** Step 3 已結束。卡片寫入與兩次無卡實測授權均已用完。未核准前只讀專案與本機證據，不操作卡片、不啟動監聽或 HotSync、不進入 Phase 05。
+**P04-SJ30-3D 單次掛卡列卡 FAILED，授權已用完，不重試。** 保留所有鎖及原始證據。卡片寫入、兩次無卡實測亦不得重跑。未核准前只讀專案與本機證據，不操作卡片、不啟動監聽或 HotSync、不進入 Phase 05。
 
-- **最新狀態。** 2026-12-21 約 21:35（UTC+8）Windows 已安全退出專用 16 MB Memory Stick，使用者確認已取出、保持 LOCK，無異常。上次掌機 Card Info 顯示 `SmallCard`、`15.0MB`、唯讀。
+- **最新狀態。** 2026-12-21 掌機同步以錯誤提示結束，使用者確認回待機、橘燈熄滅，卡已安全取出並保持 LOCK。Windows 延後複核已回復，無殘留監聽或程序。
 - **本機證據。** 以下路徑相對於 `target/m7-vfs/`。先看 `sj30-ms-gw0youw7/verify.json` 與下方來源摘要，保留 started.lock，勿重跑 write。已驗證 1538 個新增檔案，保留原有目錄、MEMSTICK.IND、PALM/volInfo.txt 及 Windows 系統目錄。核對既有項目只看中繼資料。沿用 Phase 04 的 sample.bin，勿混用 2A 合成端的不同內容。
 - **轉送限制。** 重用 `sj30-msys-m0zcics_/pilot-link-0.12.5/src/pilot-xfer.exe`，建置與雜湊見下文。`sj30-2b-fix-l6t0lbti/bridge.py` 的 volume 檢查只接受零筆或 0x290D。它會攔下正常掛卡回覆，不能直接用於掛卡。保留 once.lock 和原始證據。
-- **下一步待核准。** Step 4 限整合方案 C 並執行一次 Windows 掛卡列卡 `-C`。3A 只有離線入口，需另設獨立 once.lock、WinUSB 身分與回復檢查，維持 LOCK，異常即停，不重試。不得用 `-D / -l` 代替。後續列目錄、取檔與重連分步處理。勿在收藏機重現原版空目錄或跨頁列舉崩潰。
+- **下一步待核准。** 僅建議先在新隔離目錄離線修正 3A 的 VolumeInfo 回覆檢查，限定交易 03、同一參照的 56 請求，接受 d6 或原版相容的 d9，保留成功狀態、參數、28 bytes、mstk 等檢查。用原始末框做修正前後回歸，驗證不改寫、區分下一筆 59 的 8-byte 容量資料、錯號與錯長拒絕、原版合成 -C 收尾。通過後仍須另行核准新的一次實測。不得用 -D / -l 代替，勿在收藏機重現已知列舉崩潰。
 
 ### 接手時先確認
 
-1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，3C 前 HEAD 為 `4cbdd10`，既有四項未追蹤內容如下。本次只提交 `doc/task/m7-vfs.md`，接手以實際 HEAD 為準。
+1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，3D 前 HEAD 為 `ba783fd`，既有四項未追蹤內容如下。本次只提交 `doc/task/m7-vfs.md`，接手以實際 HEAD 為準。
 2. 保留未追蹤的 `.codex-attachments/`、`AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md`，以及已忽略的 `graphify-out/`、`target/`。照片、ROM、快照、私人資料、封包和本機實驗副本不提交。先前 m130 交接時已確認沒有進行中的 Windows 轉送或 WSL pilot-xfer 程序，COM8 已釋放，SD 卡已從 Windows 安全退出。
 3. 先複核下方 SJ30 紀錄，不重跑 m130、T615C 或其他機型。大型紀錄與封包用 Context Mode 分析。跨模組分析依 AGENTS.md 使用 Graphify，優先重用本機圖譜，再對照原始碼。每個可驗證增量更新本檔並提交推送。未經核准不改傳輸架構、矩陣或驗收條件。
 
 ### SJ30 下一輪工作與授權界線
+
+#### P04-SJ30-3D　Step 4 單次 Windows 掛卡列卡（2026-12-21）
+
+- 使用者核准一次。專用卡 LOCK，使用者確認 SJ30 顯示 SmallCard、15.0MB、唯讀。新隔離目錄 `target/m7-vfs/sj30-3d-qytedbpl/` 保留 once.lock、live.log、live.err、result.txt。mounted.py SHA-256 `311d9c7d6488911d956fb5d5675d757299ffa3b7600fd5db54f37e90f58ff3e3`，bridge.py 與 3A 雜湊相同，沿用已核對的原版 exe 及 WinUSB 診斷與清理。
+- Verification: `python -B target/m7-vfs/sj30-3d-qytedbpl/mounted.py once` FAILED，exit 1。UTC+8 21:37:48 READY，使用者按一次，21:38:17 偵測。描述元、alt、身分、WinUSB、競用、分享與 Visor 檢查通過。原版 `pilot-xfer.exe -p net:127.0.0.1 -C` PID 10244 只監聽回環。交握、系統資訊及 OpenConduit 通過。02 列舉唯一參照 0004，03 送 56 查該參照，裝置回 d9、成功、參數 20 長 28、vfat、插槽 1、mstk。bridge.volume 拒絕 DLP header，未轉送此框，未查容量、標籤或送 EndOfSync。原版無輸出，清理 exit 1。不重試。
+- live.log SHA-256 `18261495a62d0258897aa03a6ba6fb69980f5c1b8c854dfbd0beb50b4e627082`。已轉送的 OUT 六框 150 bytes、IN 六框 164 bytes 均與 USB 紀錄相同。末框另 40 bytes。離線只呼叫原 volume(0x56, body)，實際 d9 重現 ValueError，僅將記憶體對照樣本首位元組改 d6 即通過。原版 libpisock/dlp.c:732 已允許 VolumeInfo 回 VolumeSize 命令碼。3A 只測 d6，轉送條件漏掉此例外。未改原始封包、原版、Rust 或放行條件。
+- 21:38:20 WinUsb_Free、CloseHandle 成功。21:38:35 首次回復檢查逾時 still present/shared，不能據此認定分享。使用者更正當時未結束，其後回報錯誤提示並結束。21:39:48 僅重查 d.recover()、listeners() PASS，無殘留程序、裝置或監聽。使用者確認安全取卡。此回復不抵正常收尾，掛卡列卡仍未通過。
+
+- `git diff --check` PASS。harness-validator retrospective（base ba783fd，allow 僅本檔）exit 1。四項 OUTSIDE_APPROVAL 均為接手前的未追蹤內容，NO_RECOGNIZED_COMPLETION 對應 Phase 04 未結案。Harness 仍為 `UNVERIFIED`。
 
 #### P04-SJ30-3C　Step 3 初次掛卡後來源複核（2026-12-21）
 
