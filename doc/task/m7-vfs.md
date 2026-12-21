@@ -6,22 +6,25 @@
 
 ### 接手時先確認
 
-1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次交接前 HEAD 與遠端為 `f008d56`，既有四項未追蹤內容如下。本次只提交 `doc/task/m7-vfs.md`，接手以實際 HEAD 為準。
+1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，本次交接前 HEAD 與遠端為 `6768c56`，既有四項未追蹤內容如下。本次只提交 `doc/task/m7-vfs.md`，接手以實際 HEAD 為準。
 2. 保留未追蹤的 `.codex-attachments/`、`AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md`，以及已忽略的 `graphify-out/`、`target/`。照片、ROM、快照、私人資料、封包和本機實驗副本不提交。先前 m130 交接時已確認沒有進行中的 Windows 轉送或 WSL pilot-xfer 程序，COM8 已釋放，SD 卡已從 Windows 安全退出。
 3. 本次先複核下表 SJ30 紀錄，不重跑 m130、T615C 或其他機型。大型紀錄與封包用 Context Mode 分析。跨模組分析依 AGENTS.md 使用 Graphify，優先重用本機圖譜，再對照原始碼。每個可驗證增量更新本檔並提交推送。未經核准不改傳輸架構、矩陣或驗收條件。
 
 ### SJ30 下一輪工作與授權界線
 
-**P04-SJ30-2B 修正後無卡實測 PASS。兩次單次授權均已用完，不得重試。** 讀卡機已唯讀確認容量，PALM 樹內遇既有項目，已停止。不可視為空白卡。寫入、掛卡與追加實測均待另行核准。
+**P04-SJ30-2B 修正後無卡實測 PASS。兩次單次授權均已用完，不得重試。** 讀卡機已唯讀確認容量，PALM 樹內僅見一個符合 Palm OS 磁碟區資訊用途的既有檔案，須保留。寫入、掛卡與追加實測均待另行核准。
 
 1. **方案 C 離線驗證範圍（已完成）。** 在新的 `target/m7-vfs/` 子目錄，以合成 USB 端及既有唯讀證據測試透明轉送，重用下方原版執行檔。限本機回環 `-p net:127.0.0.1`（預設 TCP 14238），先確認監聽位址及程序隔離。依 NET 長度拆合 TCP 串流，雙向逐位元組比對，不能改寫、補造或代答。驗證分段、合併、短讀、截斷、逾時、錯號與停止清理。保留命令、退出碼、框長、交易 ID 及輸出摘要。
-2. **授權界線。** 本次僅核准讀卡機唯讀辨認與空白檢查，追加卡片操作及實測須另行核准，m130 例外不延伸。未核准不實作轉送、不啟動監聽、不接觸 USB、HotSync 或卡片、不要求操作掌機、不改原版、Rust、驅動、系統或 Scoop 配置，不引入 libusb 相容層。停止 SJ30 Linux、WSL2、usbipd 及 USB/IP 排查。保留五格，停在 Phase 04。
+2. **授權界線。** 本次僅核准唯讀列出 PALM 下檔名及大小，不讀內容、不寫卡，追加卡片操作及實測須另行核准，m130 例外不延伸。未核准不實作轉送、不啟動監聽、不接觸 USB、HotSync 或卡片、不要求操作掌機、不改原版、Rust、驅動、系統或 Scoop 配置，不引入 libusb 相容層。停止 SJ30 Linux、WSL2、usbipd 及 USB/IP 排查。保留五格，停在 Phase 04。
 
 PEG-SJ30 仍為第三台候選。2026-12-21 使用者核准透過 Windows 讀卡機唯讀辨認專用 **16 MB Memory Stick**，暫不寫入。掌機掛載仍待驗證。
 
 - 19:54–19:55（UTC+8）以 `Get-Disk`、`Get-Partition`、`Get-Volume` 核對。唯一 USB MS/MS-Pro 插槽從 No Media 變為 Online，IsReadOnly=True。實體容量 16,220,160 bytes，符合標稱 16 MB。MBR 單一 FAT12 分割區 16,174,592 bytes，FAT 磁碟區 Healthy，容量 16,154,624 bytes，可用 16,056,320 bytes。後續須重新辨認，勿沿用磁碟編號或代號。
 - `Get-ChildItem -Force` 與 Python `os.scandir` 僅查目錄項目。根目錄有零位元組隱藏唯讀 MEMSTICK.IND 及兩個目錄。Mp3 為空，PALM 樹內遇非目錄項目或重新導向即停（保護性退出 1）。卡片非全空，既有項目用途與是否含私人資料均未確認。未開啟檔案內容、寫卡、格式化、修復或掛上掌機。保留現況，先由使用者確認資料處理方式或提供另一張空白卡。
 - `git diff --check` PASS。harness-validator retrospective（base f008d56，allow 僅本檔）exit 1，四項 OUTSIDE_APPROVAL 為原有未追蹤內容，NO_RECOGNIZED_COMPLETION 對應 Phase 04 未結案。
+
+- 20:02（UTC+8）使用者另核准唯讀列出 PALM 檔名及大小。重新核對讀卡機、容量、分割區、防寫及可用空間與上次相符。原生 PowerShell `EnumerateFileSystemInfos()` 逐層列舉，exit 0。含 PALM 共四個目錄，僅一檔 `PALM/volInfo.txt`（15 bytes）。`Launcher` 與 `PROGRAMS/MSAUDIO` 為空，`PROGRAMS` 僅含 MSAUDIO。依 [Palm OS 4.1 修正紀錄](https://www.palminfocenter.com/news/2457/palm-os-41-bug-fixes-list/)，此路徑符合長磁碟區名稱資訊檔。未開啟檔案內容，無法確認內容或建立者。未寫卡。保留既有項目。
+- `git diff --check` PASS。harness-validator retrospective（base 6768c56，allow 僅本檔）exit 1，四項 OUTSIDE_APPROVAL 均為原有未追蹤內容，NO_RECOGNIZED_COMPLETION 對應 Phase 04 未結案。
 
 **卡片後續另行授權。** 遇私人資料、初始化或格式化要求即停。經確認寫入範圍後才逐檔建立 `PALM/EMPTY`、`PALM/PAGES/F0000.TXT` 至 `F1535.TXT`、`PALM/zero.bin` 及 `PALM/sample.bin`（131073 bytes）。首次掛卡記錄系統新增目錄與來源摘要。原版基準需涵蓋列卡、卡根、PALM、兩種取檔、重連及來源複核。另查 VFSFileRead 回覆後的 NET 資料框、短讀及下一命令交易 ID。沿用已核准列舉例外，不在收藏機重現已知崩潰。
 
