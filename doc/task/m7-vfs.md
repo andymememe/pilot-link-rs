@@ -2,7 +2,7 @@
 
 ## 實機交接
 
-**2026-12-21　M7 第二批停在 Phase 04。** SJ30 的 Linux 實機測試已核准移除，停止 WSL2 排查。先前獨立診斷（當時稱方案 A）的 Windows 原生 WinUSB 雙向 NET 交握、唯讀系統資訊、EndOfSync 及主機回復均通過。方案 C 的 P04-SJ30-2A 離線合成驗證通過，短讀斷線會留下部分檔。使用者核准方案 C 為 SJ30 Windows 替代基準，另核准單次無卡實測。五格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
+**2026-12-21　M7 第二批停在 Phase 04。** SJ30 的 Linux 實機測試已核准移除，停止 WSL2 排查。先前獨立診斷（當時稱方案 A）的 Windows 原生 WinUSB 雙向 NET 交握、唯讀系統資訊、EndOfSync 及主機回復均通過。方案 C 的 P04-SJ30-2A 離線合成驗證通過，短讀斷線會留下部分檔。使用者核准方案 C 為 SJ30 Windows 替代基準，單次無卡實測授權已使用，列舉收到 0x290D，轉送程式攔下該框，實機未送 EndOfSync，主機稍後已回復。五格整體仍為 `UNVERIFIED`，未開始 Phase 05、06。
 
 ### 接手時先確認
 
@@ -12,7 +12,7 @@
 
 ### SJ30 下一輪工作與授權界線
 
-**P04-SJ30-2A 已完成。使用者核准方案 C 為替代基準，另核准 P04-SJ30-2B 單次無卡實測。** 先離線驗證，再接入 WinUSB，限定原版 `-D / -l`，核對原版 Hello、交握、ReadSysInfo、OpenConduit、無卡回覆、EndOfSync、雙向原始位元組及主機回復。錯號、期限屆滿或未預期命令即停止，不代答或重試。勿重建工具鏈或重跑已用完授權的獨立診斷。
+**方案 C 替代基準已核准。P04-SJ30-2B 單次授權已用完，不得重試。** 建議下一步另行核准一次無卡驗證。先將離線已驗證的精確回覆 `01 02 00 00 00 04 d5 00 29 0d` 納入允許範圍，保持原樣轉送，保留錯號、其他錯誤、遇卡及逾時即停。再驗證原版 `-D / -l` 收到空列舉、實機 EndOfSync 與主機回復。不得沿用舊鎖或重跑獨立診斷。
 
 1. **方案 C 離線驗證範圍（已完成）。** 在新的 `target/m7-vfs/` 子目錄，以合成 USB 端及既有唯讀證據測試透明轉送，重用下方原版執行檔。限本機回環 `-p net:127.0.0.1`（預設 TCP 14238），先確認監聽位址及程序隔離。依 NET 長度拆合 TCP 串流，雙向逐位元組比對，不能改寫、補造或代答。驗證分段、合併、短讀、截斷、逾時、錯號與停止清理。保留命令、退出碼、框長、交易 ID 及輸出摘要。
 2. **授權界線。** 本次僅限上述單次無卡操作，卡片操作與追加實測須另行核准，m130 例外不延伸。未核准不實作轉送、不啟動監聽、不接觸 USB、HotSync 或卡片、不要求操作掌機、不改原版、Rust、驅動、系統或 Scoop 配置，不引入 libusb 相容層。停止 SJ30 Linux、WSL2、usbipd 及 USB/IP 排查。保留五格，停在 Phase 04。
@@ -25,6 +25,14 @@ PEG-SJ30 仍為第三台候選。使用者已確認有空白專用 **16 MB Memor
 
 - 2026-12-21 使用者分別核准方案 C 替代基準及單次無卡實測。計畫與授權紀錄已更新，harness-validator planning（兩份 Markdown 提案）及 `git diff --check` PASS。增量前 HEAD 00e4110。
 - Verification: `python -u -B target/m7-vfs/sj30-2b-hgfgw209/bridge.py offline` PASS，exit 0，見同目錄 offline.log。只重用舊診斷的裝置開關、身分及競用檢查、期限與回復函式，未重跑獨立交握。沿用 2A 的 exe 雜湊及回環 PID 核對，僅容許離線核對過的六個主機框。合成零磁碟區回覆 d5 01 00 00 20 02 00 00，原版 `-p net:127.0.0.1 -D / -l` 顯示 No such directory 並退出 0。非零磁碟區、錯誤與空回覆均拒絕。準備以同目錄 bridge.py once 等待 180 秒，偵測後限 30 秒，保留 once.lock，不重試。
+
+#### 2026-12-21 單次實測結果（增量前 4bf505b）
+
+- `python -B target/m7-vfs/sj30-2b-hgfgw209/bridge.py once` exit 1，未重試。當地 UTC+8 08:37:09 READY，08:37:30 偵測唯一 SJ30，描述元、alt、WinUSB、分享與競用檢查、Visor 通過。原版 PID 33136 僅監聽 127.0.0.1:14238。交握成功，保留原版 Hello 位址。ReadSysInfo 00 回 ROM 04103000、DLP 1.2，OpenConduit 01 成功。08:37:36 VFSVolumeEnumerate 02 收到 `01 02 00 00 00 04 d5 00 29 0d`。
+- **實機未完整通過。** 我將成功且零磁碟區的合成回覆設為唯一允許值，未涵蓋 [Palm OS 4 SDK 的 expErrorClass 0x2900](https://github.com/jichu4n/palm-os-sdk/blob/master/sdk-4/include/Core/System/ErrorBase.h#L160) 加 [expErrEnumerationEmpty 13](https://github.com/jichu4n/palm-os-sdk/blob/master/sdk-4/include/Extensions/ExpansionMgr/ExpansionMgr.h#L156)。此值表示列舉已空。轉送端攔下該框，原版未收到，未送實機 EndOfSync。清理時原版輸出 Not ready reading drive C，退出碼 1，不能據此判定原版拒絕 0x290D。未測卡片，未確認掌機同步狀態。
+- 08:37:36 WinUsb_Free、CloseHandle 成功，無殘留監聽。15 秒內介面未消失，首次回復檢查與 recheck.log 均失敗。08:38:49 唯讀複核介面、分享及監聽均空，08:38:57 restored.log 競用及主機回復 PASS。保留 once.lock、live.err、result.txt、live.log（SHA-256 `26eb5f0072a49602332bcb86b0b93524d0af0697ead8c14a2af381a286707667`）。
+- Verification: 同目錄 `python -B replay.py` PASS，五筆 OUT 共 138 bytes、已轉送五筆 IN 共 148 bytes 逐位元組相符，重現實收狀態被拒。另以 `python -B status_replay.py` PASS，僅離線允許上述回覆，原樣交給原版後顯示 Not ready reading drive C，送出 ff EndOfSync(0)，合成端回覆成功，原版 exit 0。status_replay.log 的 zero volumes PASS 沿用測試標籤，實際為 0x290D。離線收尾不計實機通過。
+- `git diff --check` PASS。harness-validator retrospective（base e47b89e，兩份 Markdown）exit 1，四項 OUTSIDE_APPROVAL 均為既有未追蹤內容，NO_RECOGNIZED_COMPLETION 對應 Phase 04 未結案。Harness 與五格整體仍為 `UNVERIFIED`。
 
 ### SJ30 方案 C 離線透明轉送（P04-SJ30-2A）
 
