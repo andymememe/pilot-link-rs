@@ -6,18 +6,42 @@
 
 ### 下個 session 從這裡開始
 
-**P04-SJ30-5B 單次 Windows PALM 列舉 PASS，授權已用完，等待使用者核准下一步。** 保留所有鎖及原始證據，不得重跑寫卡、無卡、列卡、卡根或 PALM 實測。未核准前只讀專案與本機證據，不操作卡片、不啟動監聽或 HotSync、不進入 Phase 05。
+**P04-SJ30-5B 單次 Windows PALM 列舉 PASS。下一個未做的步驟是 6A 離線取檔。** 先看下方「Phase 04 剩餘工作執行順序」和「剩餘工作與通過條件」。5B 及更早單次授權均已用完，保留所有鎖及原始證據。下列提案本身不構成授權，依新對話使用者明示的範圍執行。未核准前不操作裝置、不啟動監聽或 HotSync。停在 Phase 04。
 
 - **最新狀態。** 2026-12-21 約 22:16（UTC+8）SJ30 與主機正常結束，無殘留監聽或程序。使用者確認專用卡已安全取出並保持 LOCK，無異常。SmallCard 本次 volRefNum 為 0007，前次 0006，後續需重新列舉。
 - **本機證據。** 以下路徑相對於 `target/m7-vfs/`。先看 `sj30-ms-gw0youw7/verify.json` 與下方來源摘要，保留 started.lock，勿重跑 write。已驗證 1538 個新增檔案，保留原有目錄、MEMSTICK.IND、PALM/volInfo.txt 及 Windows 系統目錄。核對既有項目只看中繼資料。沿用 Phase 04 的 sample.bin，勿混用 2A 合成端的不同內容。
 - **轉送限制。** 重用 `sj30-msys-m0zcics_/pilot-link-0.12.5/src/pilot-xfer.exe`，建置與雜湊見下文。`sj30-2b-fix-l6t0lbti/bridge.py` 的 volume 檢查只接受零筆或 0x290D。它會攔下正常掛卡回覆，不能直接用於掛卡。保留 once.lock 和原始證據。
-- **下一步待核准。** 建議先離線評估兩種測試檔取回，從 ZERO.BIN 開始。實機回傳大寫檔名，須核對來源對應、全新隔離輸出、完整長度與摘要、NET 資料框與後續交易 ID。5A 僅允許 PALM 單層列舉，未核准取檔或重連。勿在收藏機重現原版空目錄或跨頁列舉崩潰。
+- **整體阻礙。** m130 的既有證據可沿用。Tungsten C 兩格因 AP 不相容暫停，仍計入五格。即使 SJ30 剩餘步驟全通過，也不能因此結束 Phase 04 或進入 Phase 05。不可自行更換機型、縮減矩陣或變更傳輸架構。
 
 ### 接手時先確認
 
-1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，5B 前 HEAD 為 `388beb6`，既有四項未追蹤內容如下。本次只提交 `doc/task/m7-vfs.md`，接手以實際 HEAD 為準。
+1. 在 `G:\Rust\pilot-link-rs` 重讀全域、專案及適用目錄的 AGENTS.md、[第二批核准計畫](../milestone/m7-vfs.md#核准關卡)、本節和本機 `status.md` 的 Hardware Limitation。執行 `git status -sb`、`git log -3 --oneline`。分支 `codex/m7-vfs`，5B 完成及本次交接前 HEAD 為 `3271318`，既有四項未追蹤內容如下。本次只提交 `doc/task/m7-vfs.md`，接手以實際 HEAD 為準。
 2. 保留未追蹤的 `.codex-attachments/`、`AGENTS.md`、`pilot-link-0.12.5.code-workspace`、`status.md`，以及已忽略的 `graphify-out/`、`target/`。照片、ROM、快照、私人資料、封包和本機實驗副本不提交。先前 m130 交接時已確認沒有進行中的 Windows 轉送或 WSL pilot-xfer 程序，COM8 已釋放，SD 卡已從 Windows 安全退出。
 3. 先複核下方 SJ30 紀錄，不重跑 m130、T615C 或其他機型。大型紀錄與封包用 Context Mode 分析。跨模組分析依 AGENTS.md 使用 Graphify，優先重用本機圖譜，再對照原始碼。每個可驗證增量更新本檔並提交推送。未經核准不改傳輸架構、矩陣或驗收條件。
+
+### Phase 04 剩餘工作執行順序
+
+以下編號是 Phase 04 內的工作步驟。若使用者在新對話一次核准整段，前一步通過、證據已記錄且沒有異常即可續行，不必逐步再問授權。實體操作仍須逐次等使用者回覆。中斷後先核對最新紀錄、程序、監聽、鎖、輸出及退出碼，已有啟動跡象就不得重跑該次實測。
+
+**重置前唯讀核對。** 以下六個本機檔案的 SHA-256 均符合下方各節紀錄。路徑相對於 `target/m7-vfs/`，Git 不含這些檔案。重置後先複核，缺件先查同機證據，不能以重跑舊實測取代。
+
+| 用途 | 相對路徑及使用限制 |
+|---|---|
+| 原版 0.12.5 | `sj30-msys-m0zcics_/pilot-link-0.12.5/src/pilot-xfer.exe`，沿用隔離子程序 PATH |
+| 取檔合成參考 | `sj30-2a-kohopwgt/check.py`，舊 M7CARD 與 SHAKE-256 樣本均不同，勿當作本卡來源 |
+| 已驗證 PALM 列舉 | `sj30-5a-jrz5k3_p/bridge.py`，僅供列舉及重連，不可直接取檔 |
+| 單次保護與實機封包 | `sj30-5b-4r9osyu7/mounted.py`、同目錄 `live.log`，沿用安全檢查，勿在舊目錄執行。核對相依的 net.py、diagnostic.py |
+| 來源 | `sj30-ms-gw0youw7/verify.json`，另參照 baseline.json 及 3C；prepare.py 含寫入模式及舊磁碟代號，不直接執行 |
+
+1. **6A 離線取檔。** 先核對原版 CLI、dlp.c、既有 2A 與 5B。新隔離目錄只使用合成端及 `127.0.0.1:14238`，只允許原版子程序監聽。分別實跑 `pilot-xfer.exe -p net:127.0.0.1 -D /SmallCard/PALM -f ZERO.BIN` 和同命令的 `SAMPLE.BIN`。每次全新空白輸出目錄，禁止覆蓋。精確限制當次卡名、動態參照、唯讀模式、單一檔名、控制代碼、長度與順序。保留 0x56 回 d9 的例外。驗證正常、分段合併、錯號、短讀、截斷、逾時、越界與錯檔拒絕，失敗殘檔不可算成功。不要把 5B 的列舉序列直接套用到取檔。
+2. **6B 空檔、6C 二進位檔。** 6A 通過後，依序各一次 Windows 方案 C 實測。每次須完成關檔、EndOfSync(0)、原版與外層 exit 0、主機回復、逐框比對，並核對輸出與來源。ZERO.BIN 必須實際建立、0 bytes，核對空檔摘要。SAMPLE.BIN 須 131073 bytes，SHA-256 `59143c73fbc669c18bdeb36c7cfa13888c03a2d935b18d939c628692360c16ff`，從資料框獨立重組核對。2A 空檔沒有 0x47，二進位檔在 09、4a、8b 的 c7 後另有同交易 ID 資料框，8d 關檔。實際分段及下一命令 ID 以本次證據為準，勿在掌機刻意製造短讀或斷線。
+3. **7 取檔後重連。** 兩檔均通過後，另開一次全新 HotSync，重用 5A 執行 `-D /SmallCard/PALM -l`，限七項唯讀中繼資料。這是新的重連證據。比對 5B 名稱、類型、三檔大小、列舉終點與收尾，區分大小寫及非零填充差異；不採信 0x2A12 的目錄大小。不得列舉 EMPTY、PAGES 或讀既有檔案內容。
+4. **8 最終來源複核。** 掌機待機且橘燈熄滅後安全取卡，保持 LOCK。依 3C 重新辨認 Windows 讀卡機、唯讀狀態、磁碟與分割區。先核對目錄、既有項目中繼資料及重新導向，再只讀 1538 個測試檔，逐項比對名稱、長度與摘要，確認 EMPTY 為空、PAGES 連號 1536 筆。既有檔案不讀內容，不進入 Windows 系統目錄。記錄差異，不修復。正常完成後安全退出，確認 No Media 及使用者取卡。
+5. **9 彙整與關卡。** 對照下方五格狀態，整理 Serial／NET 的框界線、短讀、下一筆交易 ID、現有 Rust 工作階段可行性與缺口，分清實機、模擬器及合成證據。保留 Tungsten C 暫停狀態及第三機候選標示，列出相容隔離 AP 和必要實測等缺口。不得以單一機型通過、合成測試或 harness 結果代替整體驗收。
+
+**每次實機共同限制。** 只有 6B、6C、7 需要各一次 HotSync。確認同一 SmallCard、15.0MB、LOCK、掌機唯讀、USB 與主機就緒；新目錄、獨立排他 once.lock，保留期限、身分、競用、回環 PID 與清理檢查。見到該次 READY 才通知使用者按一次 Local USB HotSync。遇非預期命令、裝置異常、私人資料、來源不符或逾時立即停止，不重試、不代答、不補造收尾；先確認安全回復、保存證據並交接。同步中不拔線、拔卡或斷電。每個增量只提交本檔公開摘要並推送本分支。
+
+**本次交接檢查。** 基準 `3271318`，僅更新本檔。六個本機檔案雜湊與 `git diff --check` PASS。harness-validator retrospective（allow 僅本檔）exit 1，四項 OUTSIDE_APPROVAL 為接手前的未追蹤內容，NO_RECOGNIZED_COMPLETION 對應 Phase 04 尚未結案。Harness 仍為 `UNVERIFIED`。未啟動監聽或實測，6A 尚未開始。
 
 ### SJ30 下一輪工作與授權界線
 
@@ -108,7 +132,7 @@
 
 - `git diff --check` PASS。harness-validator retrospective（base a239c6f，allow 僅本檔）exit 1，四項 OUTSIDE_APPROVAL 均為接手前已存在的未追蹤內容，NO_RECOGNIZED_COMPLETION 對應 Phase 04 尚未結案。Harness 仍為 `UNVERIFIED`。
 
-#### 既有授權與實測紀錄
+#### 既有授權與實測紀錄（以下為首次掛卡前的歷史狀態）
 
 **P04-SJ30-2B 修正後無卡實測 PASS。兩次單次授權均已用完，不得重試。** 讀卡機已唯讀確認容量，PALM 樹內僅見一個符合 Palm OS 磁碟區資訊用途的既有檔案，須保留。本次指定資料已新增及驗證，保留既有項目，勿重跑寫入。掌機掛卡與追加實測未核准。
 
@@ -226,7 +250,7 @@ Linux 實驗與清理證據保留在文末歷史紀錄。自 `8e35790` 起 SJ30 
 |---|---|---|
 | Palm m130／OS 4.1.2，RS-232＋SD | Debian 13.8 WSL2 PilotLinkM1 經 Windows COM8 原樣轉送，卡根與 PALM、兩種取檔、重連、來源複核均有證據。Windows 原生 COM8 獨立 CMP、DLP 1.2、EndOfSync 通過。 | 兩平台連線證據已齊。Windows 引用 Linux 同條件原版及核准例外，勿重跑既有基準。實機短讀未收到資料框，兩格 Rust VFS 待驗證。 |
 | Tungsten C，Wi-Fi NetSync＋SD | [使用者指示暫跳過](#tungsten-c-無線網路硬體限制)。現有 AP 不支援所需的舊式 Wi-Fi 與加密。 | 兩格保留 `UNVERIFIED`。目前不要求架設 AP、降低網路安全或重測。 |
-| 第三台實機 | PEG-SJ30／OS 4.1 仍為候選。Windows 獨立 WinUSB 診斷已完成雙向 NET、ReadSysInfo 及 EndOfSync。 | 僅保留 Windows，已有 16 MB 專用卡及讀卡機，待驗證掛卡、建立原版讀卡基準及確認第三機方案。暫停 S320 Serial、Treo 650 替代排查。 |
+| PEG-SJ30／OS 4.1，候選第三機 | Windows 方案 C 已核准。無卡、16 MB Memory Stick 防寫掛卡、3C 來源、原版列卡、卡根及 PALM 已通過。 | 僅保留 Windows，待兩檔取回、重連、最終來源複核及第三機結論。SJ30 Linux 已移除，不排查 WSL2。暫停 S320 Serial、Treo 650 替代排查。 |
 
 **短讀證據的界線。** m130 實機尾段請求 2、回報 1，主機未收到後續資料框。僅 PTY 合成對照收到 1 byte。T615C 新追蹤證實 NET 宣告 2 後主機等待 30 秒逾時。尚未核准更改架構。
 
