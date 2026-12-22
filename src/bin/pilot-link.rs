@@ -11,7 +11,7 @@ use std::{
 use pilot_link::palm_file::{MAX_FILE_SIZE, read_database, write_database};
 use pilot_link::protocol::{
     bluetooth::{Address as BluetoothAddress, BluetoothSession},
-    dlp::{Database, Inventory, ReadSession},
+    dlp::{Database, Inventory, ReadSession, VfsEntry},
     net::{NetSession, valid_address},
     serial::SerialSession,
     usb::UsbSession,
@@ -19,7 +19,7 @@ use pilot_link::protocol::{
 
 mod file;
 mod sync;
-const USAGE: &str = "Usage: pilot-link (list | fetch --name <database> --output <new-dir> | backup --output <new-dir> [--profile palm-desktop] | install --input <file> [--apply] | restore --input <dir> [--apply] | sync --root <dir> --source <id> [--init] [--apply] [--allow-overwrite] [--allow-delete]) --port <serial port | usb: | net:local-IPv4 | bluetooth:device-address> [--timeout-secs <seconds>] [--max-baud <rate>]\n       pilot-link file [--header|-H] [--list|-l] FILE (select at least one view)";
+const USAGE: &str = "Usage: pilot-link (list [-D|--vfsdir <path>] | fetch --name <database> --output <new-dir> | backup --output <new-dir> [--profile palm-desktop] | install --input <file> [--apply] | restore --input <dir> [--apply] | sync --root <dir> --source <id> [--init] [--apply] [--allow-overwrite] [--allow-delete]) --port <serial port | usb: | net:local-IPv4 | bluetooth:device-address> [--timeout-secs <seconds>] [--max-baud <rate>]\n       pilot-link file [--header|-H] [--list|-l] FILE (select at least one view)";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
 struct Options {
@@ -29,6 +29,7 @@ struct Options {
     palm_desktop: bool,
     apply: bool,
     output: Option<PathBuf>,
+    vfsdir: Option<String>,
     name: Option<String>,
     port: String,
     network: Option<std::net::Ipv4Addr>,
@@ -66,6 +67,12 @@ fn usage_error(message: &str) -> ExitCode {
     ExitCode::from(2)
 }
 
+fn safe_part(s: &str) -> bool {
+    !matches!(s, "" | "." | "..")
+        && s.bytes()
+            .all(|b| b.is_ascii() && !b.is_ascii_control() && !matches!(b, b'/' | b'\\'))
+}
+
 fn options(
     command: &str,
     mut arguments: impl Iterator<Item = String>,
@@ -76,12 +83,24 @@ fn options(
     let mut palm_desktop = false;
     let mut input = None;
     let mut output = None;
+    let mut vfsdir = None;
     let mut name = None;
     let mut port = None;
     let mut timeout = None;
     let mut max_baud = None;
     while let Some(option) = arguments.next() {
         match option.as_str() {
+            "-D" | "--vfsdir" if command == "list" && vfsdir.is_none() => {
+                let path = arguments.next().ok_or("missing VFS path")?;
+                if path != "/"
+                    && !path
+                        .strip_prefix('/')
+                        .is_some_and(|p| p.split('/').all(safe_part))
+                {
+                    return Err("expected / or an absolute ASCII card path");
+                }
+                vfsdir = Some(path);
+            }
             "--profile" if command == "backup" && !palm_desktop => {
                 if arguments.next().as_deref() != Some("palm-desktop") {
                     return Err("--profile requires palm-desktop");
@@ -191,7 +210,11 @@ fn options(
         }
         None => None,
     };
+    if bluetooth.is_some() && vfsdir.is_some() {
+        return Err("VFS requires serial, NET or USB");
+    }
     Ok(Options {
+        vfsdir,
         sync,
         input,
         apply,
@@ -209,6 +232,7 @@ fn options(
 
 fn run(
     Options {
+        vfsdir,
         sync,
         input,
         apply,
@@ -286,6 +310,29 @@ fn run(
         BluetoothSession::accept(address, timeout)
             .map_err(|error| format!("Bluetooth HotSync: {error}"))
     };
+    if let Some(path) = vfsdir {
+        let entries = read_session()?
+            .list_vfs(timeout, &path)
+            .map_err(|e| format!("{path}: {e}"))?;
+        if entries.is_empty() {
+            println!(
+                "{}",
+                if path == "/" {
+                    "No volumes"
+                } else {
+                    "Empty directory"
+                }
+            )
+        }
+        for entry in entries {
+            match entry {
+                VfsEntry::Volume(name) => println!("Volume /{name}"),
+                VfsEntry::Directory(name) => println!("Directory {name}"),
+                VfsEntry::File(name) => println!("File {name}"),
+            }
+        }
+        return Ok(());
+    }
     if let Some(dir) = directory {
         let mut saved = 0;
         let mut skipped = 0;
@@ -533,6 +580,29 @@ fn filename(name: &[u8], resource: bool) -> io::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn vfs_list_paths() {
+        for path in ["/", "/SmallCard", "/SmallCard/PALM"] {
+            assert!(
+                options(
+                    "list",
+                    ["--port", "usb:", "-D", path].map(String::from).into_iter()
+                )
+                .is_ok()
+            );
+        }
+        for path in ["", "a", "/a/..", "/a//b", "/a/\\b", "/卡"] {
+            assert!(
+                options(
+                    "list",
+                    ["--port", "usb:", "--vfsdir", path]
+                        .map(String::from)
+                        .into_iter()
+                )
+                .is_err()
+            );
+        }
+    }
     #[test]
     fn preserves_previous_backup_and_marks_failures() {
         let dir = std::env::temp_dir().canonicalize().unwrap().join(format!(

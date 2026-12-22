@@ -1,5 +1,13 @@
 # M7 第二批 VFS 交接與進度
 
+## Phase 05　唯讀命令
+
+### 05-1　列卡與列目錄
+
+使用者已核准計畫，規劃基準 73889a5，實作前 f6a88d8，codex/m7-vfs。既有 AGENTS.md、status.md 未追蹤且未改動。核准修改 src/bin/pilot-link.rs、src/protocol/dlp.rs、src/protocol/padp.rs、src/protocol/net.rs、src/protocol/usb.rs、tests/vfs.rs、doc/task/m7-vfs.md。規劃 harness-validator planning --strict 提案檢查 PASS。
+
+本次改 CLI、dlp.rs 及本紀錄。對照 Phase 04 m130 run-4b51opw2/trace 空標籤與槽 1、SJ30 5B 的 d9 和非零填補。Windows `cargo test vfs` 3 項 PASS，`git diff --check` PASS。下一步處理 FileRead。三格實機、模擬器及完整雙平台檢查仍為 UNVERIFIED。
+
 ## 實機交接
 
 ### Phase 04　步驟 9 基準結論（2026-12-22）

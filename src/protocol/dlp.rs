@@ -15,6 +15,12 @@ use super::{
     usb::UsbSession,
 };
 
+const FILE_OPEN: u8 = 0x44;
+const FILE_CLOSE: u8 = 0x45;
+const DIR_ENUM: u8 = 0x51;
+const VOLUMES: u8 = 0x55;
+const VOL_INFO: u8 = 0x56;
+const LABEL: u8 = 0x57;
 const READ_SYS_INFO: u8 = 0x12;
 const READ_DB_LIST: u8 = 0x16;
 const OPEN_DB: u8 = 0x17;
@@ -355,6 +361,224 @@ fn retrieve(
         save(&db)?;
     }
     finish(request).map_err(io::Error::other)
+}
+
+#[derive(Debug, PartialEq)]
+pub enum VfsEntry {
+    Volume(String),
+    Directory(String),
+    File(String),
+}
+
+fn vfs_name(cmd: u8, bytes: &[u8]) -> Result<String, Error> {
+    if bytes.is_empty()
+        || bytes == b"."
+        || bytes == b".."
+        || bytes
+            .iter()
+            .any(|b| !b.is_ascii() || b.is_ascii_control() || matches!(b, b'/' | b'\\'))
+    {
+        return Err(invalid(cmd, "invalid ASCII path component"));
+    }
+    Ok(String::from_utf8(bytes.to_vec()).unwrap())
+}
+
+fn volumes(request: &mut Request<'_>) -> Result<Vec<(String, [u8; 2])>, Error> {
+    let reply = match request(VOLUMES, &[]).and_then(|r| one(VOLUMES, &r).map(Vec::from)) {
+        Err(Error::Palm { status: 0x290d, .. }) => return Ok(vec![]),
+        other => other?,
+    };
+    if reply.len() < 2 || reply.len() != 2 + 2 * usize::from(u16_at(&reply, 0)) {
+        return Err(invalid(VOLUMES, "invalid volume count"));
+    }
+    let mut cards = Vec::new();
+    for id in reply[2..].chunks_exact(2) {
+        let info = request(VOL_INFO, id)?;
+        let info = one(VOL_INFO, &info)?;
+        if info.len() != 28 {
+            return Err(invalid(VOL_INFO, "invalid volume information"));
+        }
+        let label = request(LABEL, id)?;
+        let bytes = one(LABEL, &label)?
+            .strip_suffix(&[0])
+            .ok_or_else(|| invalid(LABEL, "unterminated label"))?;
+        let name = if bytes.is_empty() {
+            format!("card{}", u16_at(info, 18))
+        } else {
+            vfs_name(LABEL, bytes)?
+        };
+        cards.push((name, id.try_into().unwrap()));
+    }
+    Ok(cards)
+}
+
+fn with_vfs_file<T>(
+    request: &mut Request<'_>,
+    cards: &[(String, [u8; 2])],
+    path: &str,
+    run: impl FnOnce(&mut Request<'_>, [u8; 4]) -> Result<T, Error>,
+) -> Result<T, Error> {
+    let mut parts = path
+        .strip_prefix('/')
+        .ok_or_else(|| invalid(FILE_OPEN, "expected absolute path"))?
+        .split('/');
+    let label = parts.next().unwrap();
+    let mut matches = cards
+        .iter()
+        .filter(|(name, _)| name.eq_ignore_ascii_case(label));
+    let Some((_, id)) = matches.next() else {
+        return Err(invalid(FILE_OPEN, "volume not found"));
+    };
+    if matches.next().is_some() {
+        return Err(invalid(FILE_OPEN, "ambiguous volume"));
+    }
+    let mut arg = id.to_vec();
+    arg.extend([0, 2]); // vfsModeRead
+    let rest = parts.collect::<Vec<_>>();
+    for part in &rest {
+        vfs_name(FILE_OPEN, part.as_bytes())?;
+    }
+    arg.push(b'/');
+    arg.extend(rest.join("/").as_bytes());
+    arg.push(0);
+    if arg.len() > u16::MAX as usize {
+        return Err(invalid(FILE_OPEN, "path too long"));
+    }
+    let handle = one(FILE_OPEN, &request(FILE_OPEN, &arg)?)?
+        .try_into()
+        .map_err(|_| invalid(FILE_OPEN, "invalid file handle"))?;
+    let result = run(request, handle);
+    if matches!(result, Err(Error::Transport { .. })) {
+        return result;
+    }
+    let close = request(FILE_CLOSE, &handle).and_then(|r| expect_no_arguments(FILE_CLOSE, &r));
+    if let Err(e @ Error::Transport { .. }) = close {
+        return Err(e);
+    }
+    result.and_then(|value| close.map(|_| value))
+}
+
+fn directory(request: &mut Request<'_>, handle: [u8; 4]) -> Result<Vec<VfsEntry>, Error> {
+    let mut entries = vec![];
+    let mut seen = std::collections::HashSet::new();
+    let mut cursor = [0; 4];
+    loop {
+        if !seen.insert(cursor) {
+            return Err(invalid(DIR_ENUM, "repeated directory cursor"));
+        }
+        let arg = [handle, cursor, 0x4108u32.to_be_bytes()].concat();
+        let reply = request(DIR_ENUM, &arg)?;
+        let page = one(DIR_ENUM, &reply)?;
+        if page.len() < 8 || page.len() > 0x4108 {
+            return Err(invalid(DIR_ENUM, "invalid directory page size"));
+        }
+        cursor = page[..4].try_into().unwrap();
+        let count = u32::from_be_bytes(page[4..8].try_into().unwrap());
+        let mut data = &page[8..];
+        for _ in 0..count {
+            let (flags, tail) = data
+                .split_first_chunk::<4>()
+                .ok_or_else(|| invalid(DIR_ENUM, "missing attributes"))?;
+            let end = tail
+                .iter()
+                .position(|b| *b == 0)
+                .ok_or_else(|| invalid(DIR_ENUM, "unterminated name"))?;
+            let name = vfs_name(DIR_ENUM, &tail[..end])?;
+            data = tail
+                .get((end + 1).next_multiple_of(2)..)
+                .ok_or_else(|| invalid(DIR_ENUM, "missing padding"))?;
+            let flags = u32::from_be_bytes(*flags);
+            let attrs = if flags & 0xffff == 0 {
+                flags >> 16
+            } else {
+                flags
+            };
+            entries.push(if attrs & 16 != 0 {
+                VfsEntry::Directory(name)
+            } else {
+                VfsEntry::File(name)
+            });
+        }
+        if !data.is_empty() {
+            return Err(invalid(DIR_ENUM, "trailing directory data"));
+        }
+        if cursor == [255; 4] {
+            return Ok(entries);
+        }
+        if count == 0 {
+            return Err(invalid(DIR_ENUM, "empty nonterminal page"));
+        }
+    }
+}
+
+fn vfs<T>(
+    request: &mut Request<'_>,
+    run: impl FnOnce(&mut Request<'_>, &[(String, [u8; 2])]) -> Result<T, Error>,
+) -> Result<T, Error> {
+    begin_inventory(request)?;
+    let result = volumes(request).and_then(|cards| run(request, &cards));
+    if matches!(result, Err(Error::Transport { .. })) {
+        return result;
+    }
+    let end = finish(request);
+    result.and_then(|value| end.map(|_| value))
+}
+
+impl ReadSession {
+    pub fn list_vfs(mut self, timeout: Duration, path: &str) -> Result<Vec<VfsEntry>, Error> {
+        vfs(&mut self.requests(timeout), |request, cards| {
+            if path == "/" {
+                return Ok(cards
+                    .iter()
+                    .map(|(name, _)| VfsEntry::Volume(name.clone()))
+                    .collect());
+            }
+            with_vfs_file(request, cards, path, directory)
+        })
+    }
+}
+
+#[test]
+fn vfs_unlabelled_card_uses_slot_and_rejects_ambiguity() {
+    let mut info = vec![0xd9, 1, 0, 0, 32, 28];
+    info.resize(34, 0);
+    info[25] = 1;
+    let cards = volumes(&mut |cmd, _| {
+        Ok(match cmd {
+            VOLUMES => vec![0xd5, 1, 0, 0, 32, 4, 0, 1, 0, 3],
+            VOL_INFO => info.clone(),
+            LABEL => vec![0xd7, 1, 0, 0, 32, 1, 0],
+            _ => panic!(),
+        })
+    })
+    .unwrap();
+    assert_eq!(cards[0].0, "card1");
+    assert!(
+        with_vfs_file(
+            &mut |_, _| panic!(),
+            &[cards[0].clone(), cards[0].clone()],
+            "/card1",
+            directory
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn vfs_directory_rejects_malformed_pages() {
+    let mut page = vec![
+        0xd1, 1, 0, 0, 32, 14, 255, 255, 255, 255, 0, 0, 0, 1, 0, 16, 0, 0, b'A', 0,
+    ];
+    assert_eq!(
+        directory(&mut |_, _| Ok(page.clone()), [0; 4]).unwrap(),
+        [VfsEntry::Directory("A".into())]
+    );
+    page[6..10].fill(0);
+    assert!(directory(&mut |_, _| Ok(page.clone()), [0; 4]).is_err());
+    page.pop();
+    assert!(directory(&mut |_, _| Ok(page.clone()), [0; 4]).is_err());
+    assert!(one(VOL_INFO, &[0xd9, 1, 0, 0, 32, 0]).is_ok());
+    assert!(one(LABEL, &[0xd9, 1, 0, 0, 32, 0]).is_err());
 }
 
 fn collect_inventory(
@@ -840,7 +1064,8 @@ fn response(command: u8, bytes: &[u8]) -> Result<Vec<&[u8]>, Error> {
     let Some((&[reply, count, high, low], mut payload)) = bytes.split_first_chunk::<4>() else {
         return Err(invalid(command, "short DLP header"));
     };
-    if reply != (command | 0x80) {
+    // SJ30 returns VolumeSize's reply code for VolumeInfo.
+    if reply != (command | 0x80) && !(command == VOL_INFO && reply == 0xd9) {
         return Err(invalid(command, "unexpected DLP command"));
     }
     let status = u16::from_be_bytes([high, low]);
@@ -986,6 +1211,12 @@ fn expect_no_arguments(command: u8, bytes: &[u8]) -> Result<(), Error> {
 
 fn command_name(command: u8) -> &'static str {
     match command {
+        FILE_OPEN => "VFSFileOpen",
+        FILE_CLOSE => "VFSFileClose",
+        DIR_ENUM => "VFSDirEntryEnumerate",
+        VOLUMES => "VFSVolumeEnumerate",
+        VOL_INFO => "VFSVolumeInfo",
+        LABEL => "VFSVolumeGetLabel",
         READ_SYS_INFO => "ReadSysInfo",
         READ_DB_LIST => "ReadDBList",
         OPEN_DB => "OpenDB",
