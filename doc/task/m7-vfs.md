@@ -8,6 +8,10 @@
 
 本次改 CLI、dlp.rs 及本紀錄。對照 Phase 04 m130 run-4b51opw2/trace 空標籤與槽 1、SJ30 5B 的 d9 和非零填補。Windows `cargo test vfs` 3 項 PASS，`git diff --check` PASS。下一步處理 FileRead。三格實機、模擬器及完整雙平台檢查仍為 UNVERIFIED。
 
+### 05-2　讀檔資料框
+
+增量前 c7164bc，修改 dlp.rs、net.rs、padp.rs、usb.rs 與本紀錄。Windows `cargo test --lib` 42 項 PASS，`git diff --check` PASS。合成 NET 測試 09、4a、8b、8d 與回繞，拒絕超量、錯號與空框。USB PADP 重播涵蓋 12 至 15、同號重送、長標頭與一般步進恢復。9600 baud、30 秒計算上限 14400 bytes，實際吞吐 UNVERIFIED。下一步接上 fetch、失敗收尾與正常 CLI。
+
 ## 實機交接
 
 ### Phase 04　步驟 9 基準結論（2026-12-22）

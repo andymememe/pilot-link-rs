@@ -497,6 +497,32 @@ mod tests {
     }
 
     #[test]
+    fn vfs_padp_keeps_read_id_until_data_then_restores_normal_step() {
+        let frame = |id, payload| Frame::hotsync(id, payload).encode().unwrap();
+        let mut bytes = frame(255, vec![1, 0xc0, 0, 10, 1, 0, 1, 2, 0, 0, 0, 1, 0xc2, 0]);
+        bytes.extend(frame(255, vec![2, 0xc0, 0, 10]));
+        for id in 1..=0x14 {
+            let count = frame(id, vec![1, 0xc0, 0, 10, 0xc7, 1, 0, 0, 32, 4, 0, 0, 0, 1]);
+            bytes.extend(&count);
+            bytes.extend(&count);
+            bytes.extend(frame(id, vec![1, 0xd0, 0, 0, 0, 1, id]));
+        }
+        for id in [0x15, 0x17] {
+            bytes.extend(frame(id, vec![1, 0xc0, 0, 4, 0xc5, 0, 0, 0]));
+        }
+        let mut session = Replay::fragmented(&bytes).start().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        for id in 1..=0x14 {
+            let reply = session
+                .request(&[0x47, 1, 32, 8, 0, 0, 0, 1, 0, 0, 0, 2], deadline)
+                .unwrap();
+            assert_eq!(reply[10..], [id]);
+        }
+        for _ in 0..2 {
+            session.request(&[0x45, 0], deadline).unwrap();
+        }
+    }
+    #[test]
     fn cmp_wake_and_padp_replies_cross_bulk_boundaries() {
         let frame = |id, payload| Frame::hotsync(id, payload).encode().unwrap();
         let mut bytes = frame(255, vec![1, 0xc0, 0, 10, 1, 0, 1, 2, 0, 0, 0, 1, 0xc2, 0]);

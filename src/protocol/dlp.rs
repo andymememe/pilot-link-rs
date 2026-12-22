@@ -16,6 +16,7 @@ use super::{
 };
 
 const FILE_OPEN: u8 = 0x44;
+const FILE_READ: u8 = 0x47;
 const FILE_CLOSE: u8 = 0x45;
 const DIR_ENUM: u8 = 0x51;
 const VOLUMES: u8 = 0x55;
@@ -197,17 +198,73 @@ pub enum ReadSession {
     Usb(UsbSession),
 }
 
+fn read_limit(baud: u32, timeout: Duration) -> u32 {
+    // Reserve half the 8N1 wire budget for ACKs, framing and handheld latency.
+    (timeout.as_millis() * u128::from(baud) / 20_000).clamp(1, u16::MAX as u128) as u32
+}
+
+#[test]
+fn vfs_serial_budget() {
+    assert_eq!(read_limit(9600, Duration::from_secs(30)), 14400);
+    assert_eq!(read_limit(115200, Duration::from_secs(30)), 65535);
+}
+
+// A FileRead reply is followed by raw data on the same transaction.
+pub(super) fn file_count(command: &[u8], reply: &[u8]) -> io::Result<Option<usize>> {
+    if command.first() != Some(&FILE_READ) {
+        return Ok(None);
+    }
+    let count = match one(FILE_READ, reply) {
+        Err(Error::Palm { .. }) => return Ok(None),
+        Ok(bytes) if bytes.len() == 4 => u32::from_be_bytes(bytes.try_into().unwrap()),
+        _ => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "invalid FileRead response",
+            ));
+        }
+    };
+    if count == 0
+        || command.len() != 12
+        || count > u32::from_be_bytes(command[8..].try_into().unwrap())
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "invalid FileRead count",
+        ));
+    }
+    Ok(Some(count as usize))
+}
+
 fn requests(
     timeout: Duration,
     mut exchange: impl FnMut(&[u8], Instant) -> io::Result<Vec<u8>>,
 ) -> impl FnMut(u8, &[u8]) -> Result<Vec<u8>, Error> {
     move |command, argument| {
-        deadline_after(timeout)
+        let mut reply = deadline_after(timeout)
             .and_then(|deadline| exchange(&encode(command, argument), deadline))
             .map_err(|source| Error::Transport {
                 command: command_name(command),
                 source,
-            })
+            })?;
+        if command == FILE_READ {
+            // The transport validated the count before appending the raw frames.
+            let (_, _, payload) =
+                argument_header(reply.get(4..).unwrap_or_default()).ok_or_else(|| {
+                    one(command, &reply)
+                        .err()
+                        .unwrap_or_else(|| invalid(command, "missing read count"))
+                })?;
+            let header = reply.len() - payload.len() + 4;
+            one(
+                command,
+                reply
+                    .get(..header)
+                    .ok_or_else(|| invalid(command, "missing read count"))?,
+            )?;
+            return Ok(reply.split_off(header));
+        }
+        Ok(reply)
     }
 }
 
@@ -1211,6 +1268,7 @@ fn expect_no_arguments(command: u8, bytes: &[u8]) -> Result<(), Error> {
 
 fn command_name(command: u8) -> &'static str {
     match command {
+        FILE_READ => "VFSFileRead",
         FILE_OPEN => "VFSFileOpen",
         FILE_CLOSE => "VFSFileClose",
         DIR_ENUM => "VFSDirEntryEnumerate",

@@ -89,7 +89,7 @@ impl Exchange {
             self.last_response.as_ref(),
             deadline,
         )?;
-        let (bytes, last) = receive_message(
+        let (mut bytes, last) = receive_message(
             link,
             self.transaction,
             first,
@@ -98,7 +98,25 @@ impl Exchange {
             deadline,
         )?;
         self.last_response = Some(last);
-        self.transaction = next_transaction(self.transaction);
+        if let Some(count) = super::dlp::file_count(message, &bytes)? {
+            let (data, last) = receive_message(
+                link,
+                self.transaction,
+                None,
+                self.last_response.as_ref(),
+                Some(count),
+                deadline,
+            )?;
+            self.last_response = Some(last);
+            bytes.extend(data);
+            self.transaction = if self.transaction >= 0xfd {
+                1
+            } else {
+                self.transaction + 1
+            };
+        } else {
+            self.transaction = next_transaction(self.transaction);
+        }
         Ok(bytes)
     }
 }
@@ -130,6 +148,12 @@ fn receive_message(
         if last_fragment.as_ref() == Some(&frame) || previous_response == Some(&frame) {
             acknowledge(link, &frame, deadline)?;
             continue;
+        }
+        if exact_size.is_some()
+            && transaction != HANDSHAKE_TRANSACTION
+            && frame.transaction != transaction
+        {
+            return Err(invalid("unexpected FileRead transaction"));
         }
         if frame.transaction != transaction || frame.payload.first() != Some(&DATA) {
             continue;
