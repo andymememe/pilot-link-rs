@@ -1,6 +1,21 @@
 # M7 第二批 VFS 交接與進度
 
-## 最新交接（2026-12-22）
+## Phase 06　發行版重測與交付（2026-12-22）
+
+### 06-1　固定發行版
+
+使用者核准 [Phase 06 計畫](../milestone/m7-vfs.md)，實機操作前另行確認。分支 `codex/m7-vfs`，規劃前 `304a351`，執行前 `c6e422b583bf749a13ba4518c16ed38d758b9255`。Planning Harness PASS。執行期只改本檔及 README.md，起點未追蹤 AGENTS.md、status.md 保持原狀。本增量只改本檔。
+
+兩平台均從倉庫根目錄重驗。依序執行 `cargo test --test vfs`、`cargo test`、`cargo build --verbose`、`cargo build --release --bin pilot-link`、`cargo test --release --test vfs -- --nocapture`，全部 PASS。各 66 項測試及 14 個 release CLI 情境通過，仍有既有未使用項目警告。證據相對 `target/m7-vfs/p06-3q0cw_f9/`，依序 0 至 4。
+
+| 平台 | 記錄 | release pilot-link SHA-256 |
+|---|---|---|
+| Windows GNU | win0.log 至 win4.log | `088da78433ff3bb220f442694d26d9fdc0b15349696a1beb0fd161d9be448f0b` |
+| Debian 13.8 WSL2 PilotLinkM1 | linux0.log 至 linux4.log | `ac0e685fe9472fce738e97a115bae283ef0da6818b72e0f079777fdb2aae1885` |
+
+沿用 05-4 建置路徑。合成 NET 端在收到 131072 bytes 後，short 由對端關閉寫入方向，timeout 保持連線但不再送資料。兩平台均退出 1，殘檔符合前綴且保留 `.incomplete`，重連退出 0。此檢查只驗證失敗判讀，實機須另確認主機中止方法。下一步為獨立模擬器回歸。三格實機、平台負向實測與六格回歸均為 UNVERIFIED，尚未驗收。
+
+## Phase 05 交接（2026-12-22）
 
 **停在 Phase 05 完成、Phase 06 待授權。** 使用者要求先記錄交接。本次僅更新本檔。交接前 `codex/m7-vfs` 本機與 origin 均為 `599ea7007ead713ad97ef1545d916b7be22bd596`。既有 `AGENTS.md`、`status.md` 未追蹤且保留原狀。後者仍記載 Phase 04，續作以本節和下方 Phase 05 紀錄為準。
 
