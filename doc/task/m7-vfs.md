@@ -28,6 +28,18 @@
 
 兩平台各執行 `pilot-link list --port net:127.0.0.1 --timeout-secs 15`、`pilot-link fetch --name NetworkDB --output NEW_DIR --port net:127.0.0.1 --timeout-secs 15`，再以 `file --header --list`、`file -H`、`file -l` 檢視取回的 NetworkDB.pdb。五條命令均退出 0，標頭與 8 筆項目對照首批同平台檔案完全相同。待辦為 T615C 兩格、三格實機、平台負向案例及交付。
 
+### 06-3　T615C NetSync 回歸
+
+增量前 `277ed5e`，只改本檔。沿用 06-1 發行版及證據目錄。
+
+**PilotLinkM1 PASS。** CloudpilotEmu 2.3.0、Chromium、Sony T615C／4.1、NetSync 回環代理。以 Phase 04 的 p04/sony.img 副本掛載 M7CARD。每次獨立執行 `pilot-link list --port net:127.0.0.1 --timeout-secs 15 -D PATH`，依序列 /、/M7CARD、/M7CARD/PALM，再以 `pilot-link fetch --port net:127.0.0.1 --timeout-secs 15 -D /M7CARD/PALM --name NAME --output NEW_DIR` 分別取回 zero.bin、sample.bin，最後重連列 PALM。六次均退出 0。卡根有 PALM，PALM 前後均列出 EMPTY、PAGES、SAMPLE.BIN、ZERO.BIN、Launcher，類型相同。兩檔無殘留標記，與本機合成來源及 `mtype` 從映像讀出的內容逐位元組相同。
+
+- zero.bin 0 bytes，SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`。
+- sample.bin 131073 bytes，SHA-256 `59143c73fbc669c18bdeb36c7cfa13888c03a2d935b18d939c628692360c16ff`。
+- 證據 sl/ 下的 vol、root、palm、zero.bin、sample.bin、again 各 .log 及兩個 .bin-out/。WSL 同檔重導使部分等待訊息被 stdout 覆蓋，保留原始記錄，列舉內容完整，取檔另核對實體輸出。
+
+**Windows GNU UNVERIFIED。** 自動審核拒絕啟動限 127.0.0.1:8670 的 Cloudpilot 代理，改用獨立的一日 TLS 憑證仍被拒，未提供具體原因。未安裝憑證或變更系統設定。Windows 未開始 HotSync。已結束本輪服務。共五格回歸通過。實機尚未操作，下一步待確認 m130 專用 SD 卡唯讀預檢。三格實機、兩平台負向實測、Windows T615C 及最終交付仍待完成。
+
 ## Phase 05 交接（2026-12-22）
 
 **停在 Phase 05 完成、Phase 06 待授權。** 使用者要求先記錄交接。本次僅更新本檔。交接前 `codex/m7-vfs` 本機與 origin 均為 `599ea7007ead713ad97ef1545d916b7be22bd596`。既有 `AGENTS.md`、`status.md` 未追蹤且保留原狀。後者仍記載 Phase 04，續作以本節和下方 Phase 05 紀錄為準。
