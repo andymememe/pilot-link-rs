@@ -522,6 +522,9 @@ fn with_vfs_file<T>(
 }
 
 fn directory(request: &mut Request<'_>, handle: [u8; 4]) -> Result<Vec<VfsEntry>, Error> {
+    // Leave eight bytes for the DLP headers within the 16-bit PADP frame.
+    const MAX_PAGE: u32 = (u16::MAX as u32 - 8) & !1;
+    let mut size = 0x4108u32;
     let mut entries = vec![];
     let mut seen = std::collections::HashSet::new();
     let mut cursor = [0; 4];
@@ -529,19 +532,30 @@ fn directory(request: &mut Request<'_>, handle: [u8; 4]) -> Result<Vec<VfsEntry>
         if !seen.insert(cursor) {
             return Err(invalid(DIR_ENUM, "repeated directory cursor"));
         }
-        let arg = [handle, cursor, 0x4108u32.to_be_bytes()].concat();
+        let arg = [handle, cursor, size.to_be_bytes()].concat();
         let reply = request(DIR_ENUM, &arg)?;
         let page = match one(DIR_ENUM, &reply) {
-            Err(Error::Palm { status: 0x290d, .. }) if cursor == [0; 4] => return Ok(entries),
+            Err(Error::Palm { status: 0x290d, .. }) if entries.is_empty() => return Ok(entries),
+            // Some Palm OS drivers read one entry past the page and reject their own cursor.
+            Err(Error::Palm { status: 4, .. }) if cursor != [0; 4] && size < MAX_PAGE => {
+                size = (size * 2).min(MAX_PAGE);
+                cursor = [0; 4];
+                seen.clear();
+                continue;
+            }
             other => other?,
         };
-        if page.len() < 8 || page.len() > 0x4108 {
+        if page.len() < 8 || page.len() > size as usize {
             return Err(invalid(DIR_ENUM, "invalid directory page size"));
         }
+        let prefix = if cursor == [0; 4] { entries.len() } else { 0 };
         cursor = page[..4].try_into().unwrap();
         let count = u32::from_be_bytes(page[4..8].try_into().unwrap());
         let mut data = &page[8..];
-        for _ in 0..count {
+        if prefix > 0 && count as usize <= prefix {
+            return Err(invalid(DIR_ENUM, "directory retry made no progress"));
+        }
+        for i in 0..count as usize {
             let (flags, tail) = data
                 .split_first_chunk::<4>()
                 .ok_or_else(|| invalid(DIR_ENUM, "missing attributes"))?;
@@ -559,11 +573,16 @@ fn directory(request: &mut Request<'_>, handle: [u8; 4]) -> Result<Vec<VfsEntry>
             } else {
                 flags
             };
-            entries.push(if attrs & 16 != 0 {
+            let entry = if attrs & 16 != 0 {
                 VfsEntry::Directory(name)
             } else {
                 VfsEntry::File(name)
-            });
+            };
+            if i >= prefix {
+                entries.push(entry);
+            } else if entries[i] != entry {
+                return Err(invalid(DIR_ENUM, "directory changed during retry"));
+            }
         }
         if !data.is_empty() {
             return Err(invalid(DIR_ENUM, "trailing directory data"));

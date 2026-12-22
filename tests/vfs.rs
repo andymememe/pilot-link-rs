@@ -52,7 +52,7 @@ impl Peer {
         self.send(self.1, &response);
         self.1 += 1;
     }
-    fn page(&mut self, cursor: u32, next: u32, items: &[(u32, String)]) {
+    fn page(&mut self, cursor: u32, size: u32, next: u32, items: &[(u32, String)]) {
         let mut body = next.to_be_bytes().to_vec();
         body.extend((items.len() as u32).to_be_bytes());
         for (attr, name) in items {
@@ -63,17 +63,12 @@ impl Peer {
                 body.push(42)
             }
         }
-        self.page_reply(cursor, Ok(&body));
+        self.page_reply(cursor, size, Ok(&body));
     }
-    fn page_reply(&mut self, cursor: u32, reply: Result<&[u8], u16>) {
+    fn page_reply(&mut self, cursor: u32, size: u32, reply: Result<&[u8], u16>) {
         self.call(
             0x51,
-            &[
-                7u32.to_be_bytes(),
-                cursor.to_be_bytes(),
-                0x4108u32.to_be_bytes(),
-            ]
-            .concat(),
+            &[7u32.to_be_bytes(), cursor.to_be_bytes(), size.to_be_bytes()].concat(),
             reply,
         );
     }
@@ -102,6 +97,10 @@ fn vfs_cli() {
         "empty-status",
         "page-error",
         "pages",
+        "retry",
+        "changed",
+        "stalled",
+        "limit",
         "zero",
         "sample",
         "missing",
@@ -114,7 +113,9 @@ fn vfs_cli() {
             "none" | "unsupported" | "volumes" => "/",
             "root" => "/SmallCard",
             "empty" | "empty-status" => "/SmallCard/PALM/EMPTY",
-            "pages" | "page-error" => "/SmallCard/PALM/PAGES",
+            "pages" | "page-error" | "retry" | "changed" | "stalled" | "limit" => {
+                "/SmallCard/PALM/PAGES"
+            }
             _ => "/SmallCard/PALM",
         };
         let fetch = matches!(
@@ -225,18 +226,38 @@ fn vfs_cli() {
                 } else {
                     match case {
                         "pages" => {
-                            p.page(0, 7, &pages[..900]);
-                            p.page(7, u32::MAX, &pages[900..]);
+                            p.page(0, 0x4108, 7, &pages[..900]);
+                            p.page(7, 0x4108, u32::MAX, &pages[900..]);
                         }
-                        "empty" => p.page(0, u32::MAX, &[]),
-                        "empty-status" => p.page_reply(0, Err(0x290d)),
+                        "retry" | "changed" | "stalled" | "limit" => {
+                            p.page(0, 0x4108, 0x94c0, &pages[..1188]);
+                            p.page_reply(0x94c0, 0x4108, Err(4));
+                            match case {
+                                "retry" => p.page(0, 0x8210, u32::MAX, &pages),
+                                "changed" => {
+                                    let mut changed = pages.clone();
+                                    changed[1187].0 = 16;
+                                    p.page(0, 0x8210, u32::MAX, &changed);
+                                }
+                                "stalled" => p.page(0, 0x8210, u32::MAX, &pages[..1188]),
+                                _ => {
+                                    p.page(0, 0x8210, 8, &pages[..1300]);
+                                    p.page_reply(8, 0x8210, Err(4));
+                                    p.page(0, 65526, 9, &pages[..1400]);
+                                    p.page_reply(9, 65526, Err(4));
+                                }
+                            }
+                        }
+                        "empty" => p.page(0, 0x4108, u32::MAX, &[]),
+                        "empty-status" => p.page_reply(0, 0x4108, Err(0x290d)),
                         "page-error" => {
-                            p.page(0, 7, &pages[..1]);
-                            p.page_reply(7, Err(0x290d));
+                            p.page(0, 0x4108, 7, &pages[..1]);
+                            p.page_reply(7, 0x4108, Err(0x290d));
                         }
-                        "root" => p.page(0, u32::MAX, &[(16, "PALM".into())]),
+                        "root" => p.page(0, 0x4108, u32::MAX, &[(16, "PALM".into())]),
                         _ => p.page(
                             0,
+                            0x4108,
                             u32::MAX,
                             &[(16, "PAGES".into()), (32, "SAMPLE.BIN".into())],
                         ),
@@ -256,7 +277,15 @@ fn vfs_cli() {
         let output = child.wait_with_output().unwrap();
         let ok = !matches!(
             case,
-            "unsupported" | "page-error" | "missing" | "close" | "short" | "timeout"
+            "unsupported"
+                | "page-error"
+                | "changed"
+                | "stalled"
+                | "limit"
+                | "missing"
+                | "close"
+                | "short"
+                | "timeout"
         );
         let stdout = String::from_utf8(output.stdout).unwrap();
         let stderr = String::from_utf8(output.stderr).unwrap();
@@ -296,7 +325,18 @@ fn vfs_cli() {
                     assert!(stderr.contains("0x290d"));
                 }
                 "root" => assert_eq!(stdout.trim(), "Directory PALM"),
-                "pages" => assert!(
+                "changed" | "stalled" | "limit" => {
+                    assert!(stdout.is_empty());
+                    assert!(
+                        stderr.contains(match case {
+                            "changed" => "directory changed",
+                            "stalled" => "no progress",
+                            _ => "0x0004",
+                        }),
+                        "{stderr}"
+                    );
+                }
+                "pages" | "retry" => assert!(
                     stdout
                         .lines()
                         .eq(pages.iter().map(|(_, name)| format!("File {name}")))

@@ -14,6 +14,29 @@ When the command is waiting, open HotSync on the handheld, select **Local → Di
 
 Use `--timeout-secs <seconds>` to change the timeout for the handshake and each DLP command from 30 seconds. Use `--max-baud <rate>` to cap the negotiated speed. The handshake starts at 9600 baud and the default upper limit is 115200 baud. Device and transport errors are reported on stderr with exit code 1. Invalid command-line arguments exit with code 2.
 
+## Browse and copy expansion card files
+
+Use `list -D` (or `--vfsdir`) to discover volumes and browse one directory at a time. Use `fetch -D` to copy one file without converting it. These commands open card files read-only. Omitting `-D` selects RAM databases. Card access requires VFS over serial, USB or NetSync.
+
+For a Palm m130, insert a write-protected test SD card, connect the RS-232 cable, and close other HotSync listeners. Replace `COM8` with the port on your system. Start a separate Direct Serial HotSync for **each** command after the CLI starts waiting. Use the volume and file names printed by the preceding commands. This example uses an unlabeled card in slot 1 and the M7 test files.
+
+```sh
+pilot-link list --port COM8 --max-baud 9600 -D /
+pilot-link list --port COM8 --max-baud 9600 -D /card1
+pilot-link list --port COM8 --max-baud 9600 -D /card1/PALM
+pilot-link list --port COM8 --max-baud 9600 -D /card1/PALM/EMPTY
+pilot-link list --port COM8 --max-baud 9600 -D /card1/PALM/PAGES
+pilot-link fetch --port COM8 --max-baud 9600 -D /card1/PALM --name ZERO.BIN --output ./zero-copy
+pilot-link fetch --port COM8 --max-baud 9600 -D /card1/PALM --name SAMPLE.BIN --output ./sample-copy
+pilot-link list --port COM8 --max-baud 9600 -D /card1/PALM
+```
+
+Use an absolute ASCII path and a unique volume label. An unlabeled volume appears as `card` followed by its slot number. Supply a single safe filename and a new, private output directory. A successful fetch exits 0 and removes `.incomplete`. After a failure, treat any marked directory as partial, let the device return to HotSync, and retry with a new directory. A missing card prints `No volumes`. An empty directory prints `Empty directory`.
+
+On Windows GNU, the m130 (Palm OS 4.1.2) listed the card, its root, PALM and EMPTY. On Debian WSL2, the emulated Sony T615C (4.1) used `--port net:127.0.0.1` with a loopback proxy and `/M7CARD`. It copied both test files and reconnected. The emulated HandEra 330 (3.5.2) reported unsupported VFS on both platforms. See the [M7 verification record](doc/task/m7-vfs.md) for current hardware coverage and limitations.
+
+The original pilot-link 0.12.5 can truncate directory listings or crash on these test cases. On the T615C, Palm OS can read one entry ahead and reject its own continuation cursor. If a continuation returns DLP error `0x0004`, the Rust client retries from the start with a larger buffer, checking previously listed names and types in order. It stops on a changed prefix, lack of progress or another rejected continuation at the 65,526-byte limit. Large directories can still fail. An error never indicates a complete listing.
+
 ## Read RAM databases over native USB
 
 USB is experimental. A Palm TX running Palm OS 5.4.9 completed repeated inventories and single PDB and PRC exports on Windows with WinUSB and Debian under WSL2. A full TX backup failed on a resource larger than 65,535 bytes. Keep any output marked `.incomplete` separate from verified backups. See the [M6.1 test record](doc/task/m6.1-usb.md) for coverage and limitations.

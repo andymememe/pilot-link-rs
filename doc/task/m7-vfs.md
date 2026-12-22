@@ -2,7 +2,7 @@
 
 ## 最新交接（2026-12-22）
 
-**停在 Phase 06 的 06-16。** 已定位隔離 T615C 的 0x0004。DLP 首頁只交付 16 筆，卻先讀了第 17 筆。MSFS 內部位置已到 0x0260，與 DLP 回給主機的 0x0240 不符。不可直接跳過一筆。完整列舉仍 FAIL，未改產品、未操作實機。m130 失敗頁次及成因仍未知，實機操作前須重新確認。其餘矩陣和交付缺口沿用下節。
+**Phase 06 進行中，見 06-17。** T615C 擴大重讀及 m130 Windows 清單均為 1536 筆完整。T615C 原游標仍被拒，未擷取 m130 封包。實機每次操作仍需確認。
 
 ## 前次交接（2026-12-22，06-11）
 
@@ -15,6 +15,19 @@
 - **操作界線與剩餘工作。** 上次命令已退出，無進行中的測試。所有單次實機授權已用完，掌機、卡片及連線現況待重新確認。任何實機操作前先向使用者確認。三格 Rust 實機均未完成，另待兩平台無卡及主機中斷、Windows T615C、README、最終技術與 Harness 複核、使用者驗收及 PR。
 
 ## Phase 06　發行版重測與交付（2026-12-22）
+
+### 06-17　續頁錯誤後核對前綴並擴大重讀（2026-12-22）
+
+增量前 `codex/m7-vfs` 與 origin 同為 `661ba31`。使用者核准續作 Phase 06，另核准隔離驗證後修改 src/protocol/dlp.rs、tests/vfs.rs，保留原驗收條件。依計畫同步更新 README.md 及本檔。AGENTS.md、status.md 仍為既有未追蹤檔。證據相對 target/m7-vfs/p06-3q0cw_f9/。
+
+- **回歸。** retry-yMOXM1Mw/copy/ 先用原產品搭配新增案例，`cargo test --locked --offline --release --test vfs` 在預期的重讀命令斷言失敗，收到 0x45 關檔，預期 0x51（before.log）。副本修正後相同案例 PASS（after.log）。只在非零游標被拒 0x0004 時由零加倍重讀，按順序核對已列名稱、類型，僅追加新項目。重讀前綴變更、沒有進展或達上限再遭拒即失敗。上限為 16 位元 PADP 框扣 8 bytes DLP 標頭後取偶數 65526。正常續頁與原錯誤處理保留。
+- **隔離 T615C／4.1。** 依 06-12 同環境，以 pages.img 新副本和修正後副本 CLI 列 PAGES。control/trace、out、err、exit 顯示 0x4108 首批 1188 筆，0x94c0 被拒，0x8210 從零重讀回 1536 筆、ffffffff。退出 0，逐行比對 File F0000.TXT 至 F1535.TXT 全符。重讀 PASS，原游標續頁仍 FAIL。兩檔與套用後工作樹以 cmp 比對相符。
+- **雙平台。** Windows GNU 與 PilotLinkM1 均在倉庫根目錄依序執行 `cargo test --test vfs`、`cargo test`、`cargo build --verbose`、`cargo build --release --bin pilot-link`、`cargo test --release --test vfs -- --nocapture` PASS，各 66 項測試、20 個 CLI 情境，既有警告仍在。見 retry-yMOXM1Mw/ 下 win、linux 各 0 至 4.log。Windows 發行檔 SHA-256 `4a69361e994242cacb71da6e02c81cd0a29637b653b1b40ff5341ee145732285`，Linux `4159b80a87240481dd49aa75551588f3b40deabababffd07d65f551585c2743b` 與隔離驗證相同。
+- **回歸矩陣。** Linux 新發行版以 sony.img 新副本重跑 06-9 七次 T615C 操作，退出皆 0，清單及二進位內容與 06-9 逐位元組相符，無未完成標記（regress-bAMcmN7l/sony/）。控制程式及服務已退出。Windows T615C 代理加上 --force-bind 127.0.0.1 後自動審核仍拒絕啟動，原因僅 blocked by policy，未驗證。HandEra 拒絕與 Tungsten T RAM 四格未進入修改路徑，沿用 06-2。
+
+**m130 Windows。** 各次均已獲使用者核准。第一次預檢未見讀卡機即停，重新確認後第二次檢查通過。磁碟 6、K:、SD/MMC、防寫、容量、分割區、識別及可用量均同 06-4，核對 tree.json 及既有非測試檔中繼資料，未讀其內容。1538 個合成檔逐位元組與來源及 files.json 相符。另獲准後核對識別並安全退出一次，No Media、0 bytes、0 分割區。使用者確認同卡已放回 m130，COM8、9600，預設 30 秒。Win32_SerialPort 未列此埠，以 PnP 核對 AX99100 正常後才啟動。新發行版逐次執行 `pilot-link list --port COM8 --max-baud 9600 -D PATH`。/、/card1、/card1/PALM、/card1/PALM/EMPTY 皆退出 0，卡根三項、PALM 六項與預檢相符（兩檔名為大寫），空目錄正確。/card1/PALM/PAGES 等待 HotSync 交握逾時，退出 1，未進入列舉，已停止。見 retry-yMOXM1Mw/m130-{vol,root,palm,empty,pages}/。尚無實機游標紀錄。
+
+**PAGES 再測 PASS。** 使用者重新確認掌機待機並核准一次同命令重測（m130-pages2/）。退出 0，Python 核對 1536 行均為 File，每個 F0000.TXT 至 F1535.TXT 各一次。僅證明輸出，未擷取 m130 的實際游標及重讀次數。`rustfmt --check --edition 2024 --config skip_children=true src/protocol/dlp.rs tests/vfs.rs`、`git diff --check`、harness-validator retrospective --base 661ba31 --strict PASS，含既有兩份保留檔。工具的兩筆完工聲明均屬先前階段，尚未完成 Phase 06。
 
 ### 06-1　固定發行版
 
