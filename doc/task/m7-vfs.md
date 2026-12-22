@@ -15,6 +15,19 @@
 
 沿用 05-4 建置路徑。合成 NET 端在收到 131072 bytes 後，short 由對端關閉寫入方向，timeout 保持連線但不再送資料。兩平台均退出 1，殘檔符合前綴且保留 `.incomplete`，重連退出 0。此檢查只驗證失敗判讀，實機須另確認主機中止方法。下一步為獨立模擬器回歸。三格實機、平台負向實測與六格回歸均為 UNVERIFIED，尚未驗收。
 
+### 06-2　HandEra 與 Tungsten T 回歸
+
+增量前 `94c7f8d`，只改本檔。使用 06-1 發行版及同一證據目錄，四格皆 PASS。實機未操作。
+
+| 平台與隔離環境 | 命令、觀察與證據 |
+|---|---|
+| Windows GNU，CloudpilotEmu 2.3.0 Edge，HandEra 330／3.5.2 | 使用者啟動既有 SerialLoom，確認 COM7、COM13 均為虛擬埠。橋接 COM7，`pilot-link list -D / --port COM13 --timeout-secs 15` 退出 1，DLP 0x0002 明示 VFS not supported。handwin.log、m4-win-tl1cdQ/。 |
+| PilotLinkM1，CloudpilotEmu 2.3.0 Chromium，HandEra 330／3.5.2 | `pilot-link list -D / --port /dev/pts/1 --timeout-secs 8` 同樣退出 1 並回報不支援。handlin.log、WSL /tmp/pilot-link-m5.qp9m5mba/。 |
+| Windows GNU，Palm OS Simulator Tungsten T／5.0 NetLib | 46 庫、NetworkDB 取回 1 份，twlist.log、twfetch.log、twfetch/、tw-*.txt。 |
+| PilotLinkM1，Wine 32 位元 Palm OS Simulator Tungsten T／5.0 NetLib | 初次 tllist.log 逾時，隔離副本的主機名含誤輸入的自動化指令且位址空白。修正後核對主機名 !! 及 127.0.0.1，重測 46 庫、取回 1 份。tl2list.log、tl2fetch.log、tl2fetch/、tl2-*.txt。 |
+
+兩平台各執行 `pilot-link list --port net:127.0.0.1 --timeout-secs 15`、`pilot-link fetch --name NetworkDB --output NEW_DIR --port net:127.0.0.1 --timeout-secs 15`，再以 `file --header --list`、`file -H`、`file -l` 檢視取回的 NetworkDB.pdb。五條命令均退出 0，標頭與 8 筆項目對照首批同平台檔案完全相同。待辦為 T615C 兩格、三格實機、平台負向案例及交付。
+
 ## Phase 05 交接（2026-12-22）
 
 **停在 Phase 05 完成、Phase 06 待授權。** 使用者要求先記錄交接。本次僅更新本檔。交接前 `codex/m7-vfs` 本機與 origin 均為 `599ea7007ead713ad97ef1545d916b7be22bd596`。既有 `AGENTS.md`、`status.md` 未追蹤且保留原狀。後者仍記載 Phase 04，續作以本節和下方 Phase 05 紀錄為準。
