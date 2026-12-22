@@ -2,7 +2,7 @@
 
 ## 最新交接（2026-12-22）
 
-**停在 Phase 06 的 06-12。** 使用者核准 06-11 的 PAGES 跨頁列舉診斷。已在隔離 T615C 重現 Rust 第二次請求失敗，縮小兩次請求量均無效。未改產品、未操作實機。下一步建議另議如何驗證續頁參數。m130 的失敗頁次及原因仍待查，實機操作前須重新確認。其餘矩陣和交付缺口沿用下節。
+**停在 Phase 06 的 06-13。** 已比對 SDK、原版與 Rust 封包、FAT 映像。T615C 曾接受終止游標並回零筆，未找到非終止游標成功取得下一批的實測。三個失敗游標均對準下一個檔名。根因仍待證實，下一個隔離實驗見 06-13 提案。未改產品、未操作實機。m130 失敗頁次仍未知，實機操作前須重新確認。其餘矩陣和交付缺口沿用下節。
 
 ## 前次交接（2026-12-22，06-11）
 
@@ -122,6 +122,20 @@ Verification: Windows GNU 與 Debian 13.8 WSL2 PilotLinkM1 於倉庫根目錄依
 | short | 0x00e8 | 0x0000／16 | 0x0240 | 0x0004 | 1 |
 
 **三組完整性均 FAIL。** Python 複核各組 trace、out、err、exit。初始游標皆為零，同次連線第二次請求只替換游標，回覆均為 `d1 00 00 04`。stdout 全空，無法核對 1536 筆名稱及類型。short 首頁已使用短參數格式 20 e8，仍在第二次失敗。縮小請求量未解決問題，停止調整。尚無法判定哪個參數遭拒，不將錯誤視為終頁。建議先比對可信的成功續頁紀錄或協定定義，再決定下一個單變因實驗。未啟動新實驗，控制程式與實驗服務均已退出。未變更產品或重跑整套測試，未操作實機，維持 Phase 06。
+
+### 06-13　續頁協定與既有封包比對（2026-12-22）
+
+增量前 `codex/m7-vfs` 與 origin 同為 `daadb64`。使用者核准離線比對，只更新本檔。保留未追蹤 AGENTS.md、status.md。假設 Rust 送錯欄位或游標，應可從 SDK、原版與封包找出差異。若第二次呼叫一律被拒，則終止游標也應失敗。
+
+**協定。** Palm OS 4 SDK [DLCommon.h](https://github.com/jichu4n/palm-os-sdk/blob/1fa22066/sdk-4/include/Core/System/DLCommon.h#L3467-L3517) 定義請求依序為 FileRef、UInt32 游標、UInt32 回覆緩衝區上限，偏移 0、4、8。[VFSMgr.h](https://github.com/jichu4n/palm-os-sdk/blob/1fa22066/sdk-4/include/Extensions/ExpansionMgr/VFSMgr.h#L125-L191) 定義 FileRef 為 UInt32，起訖為 0、0xffffffff。依欄位共 12 bytes，與 SDK 的 4 bytes 總長註解矛盾。封包 51 01 20 0c、0.12.5 libpisock/dlp.c:4488 與 src/protocol/dlp.rs:532 都用 12 bytes。回覆先給游標再給筆數。SDK 留有狀態處理待釐清的註解，[0x0004](https://github.com/jichu4n/palm-os-sdk/blob/1fa22066/sdk-4/include/Core/System/DLCommon.h#L233-L237) 只表示參數無效。[上游 #9](https://github.com/desrod/pilot-link/issues/9) 處理 C 端誤判負值，無法解釋裝置已送出的錯誤。
+
+**封包複核 PASS，真正續頁成功仍為 UNVERIFIED。** 下列相對 target/m7-vfs/。Python 逐組抽取兩次 0x51 及 0xd1，斷言起始游標為零、第二次沿用目錄參照與緩衝區大小、原樣送回首批游標。確認以下差異。
+
+- p04/spages/trace 首頁 256 筆已達 0xffffffff。第二次仍用參照 00100000、上限 4108，送 ffffffff，回 d1 01 00 00 20 08 ff ff ff ff 00 00 00 00，成功但零筆。這排除所有第二次呼叫必定失敗的說法。此組目錄較小，無法單獨歸因於游標。
+- p04/slarge/trace 在兩次請求間查詢檔案，p04/senum/trace 直接續頁，均為 1188 筆、0x94c0、d1 00 00 04。06-12 的 base、small、short 也都在第二次收到相同錯誤。無須插入逐檔操作就能重現。tests/vfs.rs:228 的 0 → 7 → 終止及 06-11 pages-control 成功例均為合成回覆。既有 trace 和本次公開資料檢索均未找到非終止游標成功取回下一批的裝置證據。另有兩份 SJ30 live.log 無法讀取。
+- 重驗 p04/pages.img 摘要。從 p04 執行 `../pkg/usr/bin/mshowfat -i pages.img ::PALM/PAGES` 得叢集 4–8、74–93。依開機磁區算得每叢集 2048 bytes，串接目錄後核對前兩項為 . 和 ..，後續 1536 個短檔名逐一相符。三組游標均等於 (筆數 + 2) × 32。0x94c0、0x4960、0x0240 分別對準 F1188.TXT、F0585.TXT、F0016.TXT。最小案例仍在首個叢集，失敗不要求跨叢集。此對應限本映像，不能自行推算或改寫正式游標。
+
+**判讀與提案。** 未觀察到 Rust 欄位錯置或游標傳遞錯誤。待區分裝置對非終止游標的檢查與首頁未列完後的內部狀態。建議待核准後在隔離 T615C 重建 short 對照，每次從相同初始副本開始，僅將實驗組第二次請求的游標換成 0xffffffff。若僅實驗組成功回零筆，支持游標值影響拒絕。若均被拒，優先檢查未列完時的狀態。無論結果均不計為完整列舉。未執行此提案，未改產品、跑 Cargo 或操作實機，未推定 m130 同因。
 
 ## Phase 05 交接（2026-12-22）
 
