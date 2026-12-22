@@ -25,6 +25,7 @@ fn invalid(reason: &'static str) -> io::Error {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Profile {
+    Visor,
     Standard,
     RepeatedInfo,
 }
@@ -32,6 +33,7 @@ enum Profile {
 // Product IDs identify a USB protocol family, not a unique handheld model.
 fn profile(vendor: u16, product: u16) -> Option<Profile> {
     match (vendor, product) {
+        (0x054c, 0x0066) => Some(Profile::Visor),
         (0x0830, 0x0003) | (0x054c, 0x0144) => Some(Profile::Standard),
         (0x0830, 0x0061) => Some(Profile::RepeatedInfo),
         _ => None,
@@ -69,7 +71,7 @@ struct Ports {
 }
 
 impl Ports {
-    fn inspect(config: ConfigurationDescriptor<'_>) -> io::Result<Self> {
+    fn inspect(config: ConfigurationDescriptor<'_>, profile: Profile) -> io::Result<Self> {
         let mut found = None;
         for interface in config.interface_alt_settings() {
             if interface.alternate_setting() != 0 || !matches!(interface.class(), 0 | 0xff) {
@@ -85,7 +87,13 @@ impl Ports {
                     continue;
                 }
                 let address = ep.address();
-                if address & 0x70 != 0 || address & 15 == 0 || ep.max_packet_size() != 64 {
+                // SJ30 also exposes a 16-byte non-HotSync pair on port 1.
+                let packet = if profile == Profile::Visor && address & 15 == 1 {
+                    16
+                } else {
+                    64
+                };
+                if address & 0x70 != 0 || address & 15 == 0 || ep.max_packet_size() != packet {
                     return Err(invalid("unexpected Palm USB bulk descriptor"));
                 }
                 let mask = if address & 0x80 != 0 {
@@ -146,6 +154,19 @@ fn initialize(
     ports: &Ports,
     mut query: impl FnMut(u8, u16) -> io::Result<Vec<u8>>,
 ) -> io::Result<Option<(u8, u8)>> {
+    if profile == Profile::Visor {
+        if ports.interface != 0
+            || ports.inputs != 6
+            || ports.outputs != 6
+            || query(3, 6)? != [2, 0, 0, 1, 2, 2]
+        {
+            return Err(invalid("unexpected SJ30 Visor port map"));
+        }
+        if query(1, 2)? != [1, 0] {
+            return Err(invalid("unexpected SJ30 bytes-available reply"));
+        }
+        return Ok(Some((0x82, 2)));
+    }
     let info = match query(4, 20) {
         Ok(info) => info,
         Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(None),
@@ -160,19 +181,14 @@ fn initialize(
         return Ok(None);
     }
     let pair = ports.select(&info)?;
-    match profile {
-        Profile::RepeatedInfo => {
-            for _ in 0..2 {
-                if ports.select(&query(4, 20)?)? != pair {
-                    return Err(invalid("USB HotSync endpoints changed"));
-                }
+    if profile == Profile::RepeatedInfo {
+        for _ in 0..2 {
+            if ports.select(&query(4, 20)?)? != pair {
+                return Err(invalid("USB HotSync endpoints changed"));
             }
         }
-        Profile::Standard => {
-            if query(1, 2)?.len() != 2 {
-                return Err(invalid("short USB bytes-available reply"));
-            }
-        }
+    } else if query(1, 2)?.len() != 2 {
+        return Err(invalid("short USB bytes-available reply"));
     }
     Ok(Some(pair))
 }
@@ -197,6 +213,7 @@ fn transfer_error(error: TransferError) -> io::Error {
 }
 
 struct Endpoints {
+    profile: Profile,
     input: Endpoint<Bulk, In>,
     output: Endpoint<Bulk, Out>,
 }
@@ -238,7 +255,10 @@ impl Endpoints {
         if (desc.vendor_id(), desc.product_id()) != (info.vendor_id(), info.product_id()) {
             return Err(invalid("USB device changed during open"));
         }
-        let ports = Ports::inspect(device.active_configuration().map_err(io::Error::other)?)?;
+        let ports = Ports::inspect(
+            device.active_configuration().map_err(io::Error::other)?,
+            profile,
+        )?;
         remaining(deadline)?;
         let interface = device.claim_interface(ports.interface).wait().map_err(|e| {
             io::Error::other(format!(
@@ -282,6 +302,7 @@ impl Endpoints {
             return Ok(None);
         };
         Ok(Some(Self {
+            profile,
             input: interface.endpoint(input).map_err(io::Error::other)?,
             output: interface.endpoint(output).map_err(io::Error::other)?,
         }))
@@ -360,10 +381,10 @@ impl UsbSession {
     pub fn accept(timeout: Duration) -> io::Result<Self> {
         let deadline = deadline_after(timeout)?;
         let endpoints = Endpoints::open(deadline)?;
-        Self::handshake(Box::new(endpoints), deadline)
+        Self::handshake(endpoints.profile, Box::new(endpoints), deadline)
     }
 
-    fn handshake(io: Box<dyn BulkIo>, deadline: Instant) -> io::Result<Self> {
+    fn handshake(profile: Profile, io: Box<dyn BulkIo>, deadline: Instant) -> io::Result<Self> {
         let mut pipe = Pipe {
             io,
             pending: VecDeque::new(),
@@ -372,7 +393,7 @@ impl UsbSession {
         // Keep all bytes for the selected parser, even when the first USB
         // packet also contains the start of the next frame.
         match pipe.pending.make_contiguous()[..10] {
-            [0xbe, 0xef, 0xed, ..] => {
+            [0xbe, 0xef, 0xed, ..] if profile != Profile::Visor => {
                 let mut link = Link::usb(pipe);
                 // Negotiate CMP's logical rate but never configure a UART on USB.
                 cmp::accept(&mut link, u32::MAX, deadline)?;
@@ -381,7 +402,7 @@ impl UsbSession {
             [1, id, 0, 0, 0, 22, 0x90, 1, ..] => NetSession::usb(pipe, id, deadline)
                 .map(Protocol::Net)
                 .map(Self),
-            [0x90, 1, 0, 0, 0, 0, 0, 0, 0, 0x20] => {
+            [0x90, 1, 0, 0, 0, 0, 0, 0, 0, 0x20] if profile != Profile::Visor => {
                 // The original NET receiver synthesizes transaction 1 when
                 // the initial six-byte header is missing.
                 for byte in [1, 1, 0, 0, 0, 22].into_iter().rev() {
@@ -437,7 +458,11 @@ mod tests {
         }
 
         fn start(self) -> io::Result<UsbSession> {
-            UsbSession::handshake(Box::new(self), Instant::now() + Duration::from_secs(2))
+            UsbSession::handshake(
+                Profile::Standard,
+                Box::new(self),
+                Instant::now() + Duration::from_secs(2),
+            )
         }
     }
 
@@ -669,7 +694,11 @@ mod tests {
             session.request(&[0x19, 0], deadline).unwrap_err().kind(),
             io::ErrorKind::NotConnected
         );
-        let late = UsbSession::handshake(Box::new(Replay::default()), Instant::now());
+        let late = UsbSession::handshake(
+            Profile::Standard,
+            Box::new(Replay::default()),
+            Instant::now(),
+        );
         assert_eq!(late.err().unwrap().kind(), io::ErrorKind::TimedOut);
         assert_eq!(
             transfer_error(TransferError::Cancelled).kind(),
@@ -691,9 +720,51 @@ mod tests {
     }
 
     fn inspect(interfaces: &[&[u8]]) -> io::Result<Ports> {
-        Ports::inspect(ConfigurationDescriptor::new(&config(interfaces)).unwrap())
+        Ports::inspect(
+            ConfigurationDescriptor::new(&config(interfaces)).unwrap(),
+            Profile::Standard,
+        )
     }
 
+    #[test]
+    fn vfs_sj30_visor_ports() {
+        let mut desc = config(&[&[0x81, 1, 0x82, 2]]);
+        desc[22] = 16;
+        desc[29] = 16;
+        let cfg = ConfigurationDescriptor::new(&desc).unwrap();
+        assert!(Ports::inspect(cfg, Profile::Standard).is_err());
+        let device = profile(0x054c, 0x0066).expect("SJ30 profile");
+        let ports = Ports::inspect(ConfigurationDescriptor::new(&desc).unwrap(), device).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        for headerless in [false, true] {
+            let peer = Replay::fragmented(&net_handshake(headerless));
+            assert_eq!(
+                UsbSession::handshake(device, Box::new(peer), deadline).is_ok(),
+                !headerless
+            );
+        }
+        let mut calls = vec![];
+        let pair = initialize(device, &ports, |req, len| {
+            calls.push((req, len));
+            Ok(match req {
+                3 => vec![2, 0, 0, 1, 2, 2],
+                1 => vec![1, 0],
+                _ => panic!(),
+            })
+        })
+        .unwrap();
+        assert_eq!(calls, [(3, 6), (1, 2)]);
+        assert_eq!(pair, Some((0x82, 2)));
+        for bad in [vec![2, 0, 2, 1, 2, 2], vec![2, 0, 0, 1, 2, 1], vec![2, 0]] {
+            assert!(
+                initialize(device, &ports, |req, _| {
+                    assert_eq!(req, 3);
+                    Ok(bad.clone())
+                })
+                .is_err()
+            );
+        }
+    }
     #[test]
     fn filters_before_opening_or_claiming() {
         assert_eq!(profile(0x0830, 3), Some(Profile::Standard));
@@ -708,7 +779,13 @@ mod tests {
         assert!(inspect(&[&[0x81], &[2]]).is_err());
         let mut storage = config(&[&[0x81, 1]]);
         storage[14] = 8;
-        assert!(Ports::inspect(ConfigurationDescriptor::new(&storage).unwrap()).is_err());
+        assert!(
+            Ports::inspect(
+                ConfigurationDescriptor::new(&storage).unwrap(),
+                Profile::Standard
+            )
+            .is_err()
+        );
     }
 
     #[test]

@@ -18,6 +18,25 @@
 
 輸出與來源逐位元組相等。Node crypto 另算同一合成序列的 SHA-256，空檔 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855，131073 bytes 為 59143c73fbc669c18bdeb36c7cfa13888c03a2d935b18d939c628692360c16ff，符合步驟 8。下一步 SJ30 原生初始化。
 
+### Phase 05　05-4 SJ30 與離線交付
+
+Status: Complete
+
+Verification: `cargo test` PASS，`cargo build --verbose` PASS，`cargo build --release --bin pilot-link` PASS，`cargo test --release --test vfs -- --nocapture` PASS。四條指令均於專案根目錄在下列兩平台執行。完成狀態只涵蓋 Phase 05。
+
+增量前 c6f07a4，修改 src/protocol/usb.rs 與本紀錄。對照 Phase 04 的 sj30-delay-iwflrjnx/delay.py 描述元及 6C 轉送紀錄。先以 `cargo test --lib vfs_sj30` 確認原程式在 SJ30 profile 斷言失敗。加入 054c:0066 的 Visor 識別，允許其第一對 16 bytes 端點，核對 03、01，僅使用第二對 82/02、64 bytes 端點與有標頭的 NET 喚醒。Windows `cargo test --lib protocol::usb` 11 項 PASS，含標準機型、歧義、異常回覆與分段喚醒。未連接 USB 裝置。
+
+| 環境 | 測試 | 建置 | release CLI |
+|---|---|---|---|
+| Windows GNU x86_64-pc-windows-gnu | 44 + 16 + 5 + 1，共 66 項通過 | dev、release 通過 | 05-3 的 14 個情境通過 |
+| Debian 13.8 WSL2 PilotLinkM1 x86_64-unknown-linux-gnu | 44 + 16 + 5 + 1，共 66 項通過 | dev、release 通過 | 05-3 的 14 個情境通過 |
+
+Linux 使用既有 /tmp/pilot-link-m11.YDKEXM 下 cargo 與 rustup、CARGO_TARGET_DIR=/tmp/pilot-link-m7-target。兩平台 Rust 1.100.1。六個 Rust 檔案 `rustfmt --check --edition 2024 --config skip_children=true` 及 `git diff --check f6a88d8` 通過。編譯仍有既有未使用項目警告。
+
+**Harness 複核。** `harness-validator retrospective --base f6a88d8 --strict` PASS，9 條路徑、1 份計畫、2 筆完成紀錄（含既有 Phase 04），無發現。7 條實作與進度路徑另以 Git 差異核對。另兩條為起點即存在且先前已核准保留的 AGENTS.md、status.md，仍未追蹤，不提交。可保留逐框合成回放及先驗證實機描述元的做法。合成端能核對命令順序與資料完整性，無法判定實機速度、跨頁回覆或原生 WinUSB 連線結果。
+
+**Phase 06 重測清單，待授權。** 依[驗證計畫](../milestone/m7-vfs.md#驗證計畫)先驗 m130／4.1.2 RS-232 Windows、PilotLinkM1，再驗 SJ30／4.1 Windows WinUSB。三格 release CLI 逐一重測列卡、根和子目錄、跨頁、空目錄、空檔與二進位檔、缺檔、衝突、重連及來源不變。每平台另測無卡與主機中止傳輸。兩平台回歸 CloudpilotEmu 2.3.0 T615C／4.1 NetSync、HandEra 330／3.5.2 Serial 及 Palm OS Simulator Tungsten T／5.0 NetLib RAM。實機與模擬器均 UNVERIFIED，未重用前次授權。README、里程碑驗收、PR 及 Ubuntu CI 待後續階段。
+
 ## 實機交接
 
 ### Phase 04　步驟 9 基準結論（2026-12-22）
