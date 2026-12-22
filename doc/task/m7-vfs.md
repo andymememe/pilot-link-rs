@@ -54,6 +54,10 @@ Python 逐層核對路徑、目錄、原有檔案中繼資料及合成檔大小�
 
 增量前 `fa74e41`，只改本檔。使用者確認 06-5 裝置與防寫卡維持原狀，核准一次。執行 `target/release/pilot-link.exe list --port COM8 --max-baud 9600 -D /card1`，退出 0。PALM、Audio、System Volume Information 均為目錄，與 06-4 根清單一致，PASS。未進入任何子目錄。證據見 m130-win-root/。下一步確認 PALM 第一層。
 
+### 06-7　m130 Windows PALM
+
+增量前 `d848799`，只改本檔。使用者確認 06-5 裝置與防寫卡維持原狀，核准一次。執行 `target/release/pilot-link.exe list --port COM8 --max-baud 9600 -D /card1/PALM`，退出 0。四個目錄 Launcher、programs、EMPTY、PAGES 及兩檔 ZERO.BIN、SAMPLE.BIN，與原版 run-_wqigh0r 一致，與讀卡機相較僅兩檔大小寫不同，PASS。證據見 m130-win-palm/。下一步確認 EMPTY。
+
 ## Phase 05 交接（2026-12-22）
 
 **停在 Phase 05 完成、Phase 06 待授權。** 使用者要求先記錄交接。本次僅更新本檔。交接前 `codex/m7-vfs` 本機與 origin 均為 `599ea7007ead713ad97ef1545d916b7be22bd596`。既有 `AGENTS.md`、`status.md` 未追蹤且保留原狀。後者仍記載 Phase 04，續作以本節和下方 Phase 05 紀錄為準。
