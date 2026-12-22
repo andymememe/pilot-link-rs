@@ -40,6 +40,12 @@
 
 **Windows GNU UNVERIFIED。** 自動審核拒絕啟動限 127.0.0.1:8670 的 Cloudpilot 代理，改用獨立的一日 TLS 憑證仍被拒，未提供具體原因。未安裝憑證或變更系統設定。Windows 未開始 HotSync。已結束本輪服務。共五格回歸通過。實機尚未操作，下一步待確認 m130 專用 SD 卡唯讀預檢。三格實機、兩平台負向實測、Windows T615C 及最終交付仍待完成。
 
+### 06-4　m130 Windows 同步前唯讀預檢
+
+增量前 `2ba2076`，只改本檔。使用者確認專用 SD 已 LOCK 並核准一次唯讀核對。Windows `Get-Disk`、`Get-Partition`、`Get-Volume` PASS，唯一有媒體的 SD/MMC 插槽，磁碟 6、K:、唯讀，14745600 bytes，分割區偏移 29184、長度 14716416，FAT 容量 14696448、可用 14319616。識別與 Phase 04 相符。
+
+Python 逐層核對路徑、目錄、原有檔案中繼資料及合成檔大小與 SHA-256，讀取前後核對磁碟區識別，PASS。EMPTY 為空，PAGES 1536 個連號檔案，兩個 bin 符合 06-3 所列長度及摘要。共 1538 筆，清單與 m130-presync-lxzw9fmn/files.json 逐位元組一致，SHA-256 `2ed95ae9f647e06d1ad5dd92cbc5452bb1f006b948ec4d6f12ec745cdf822ac4`。本機證據見 06-1 目錄 sd-check.json、sd-files.json。未讀其他檔案內容、未寫卡或啟動 HotSync。預檢不抵 Rust 實測。使用者另核准一次安全退出。複核裝置、防寫及磁碟區相符後，Windows Shell `InvokeVerb('Eject')` 一次。sd-eject.json 的 Mounted=1 表示仍有一筆磁碟區物件，複查 K: 僅留空槽，磁碟 6 為 No Media、0 bytes、0 分割區，無檔案系統，退出 PASS。下一步為 m130 Windows 單次列卡，待確認。
+
 ## Phase 05 交接（2026-12-22）
 
 **停在 Phase 05 完成、Phase 06 待授權。** 使用者要求先記錄交接。本次僅更新本檔。交接前 `codex/m7-vfs` 本機與 origin 均為 `599ea7007ead713ad97ef1545d916b7be22bd596`。既有 `AGENTS.md`、`status.md` 未追蹤且保留原狀。後者仍記載 Phase 04，續作以本節和下方 Phase 05 紀錄為準。
