@@ -2,7 +2,7 @@
 
 ## 最新交接（2026-12-22）
 
-**停在 Phase 06 的 06-15。** T615C 第二次送 0 會重列首頁 16 筆，送 0x0240 遭拒，送 0xffffffff 回零筆。均未取得下一批。未改產品、未操作實機。m130 失敗頁次仍未知，實機操作前須重新確認。其餘矩陣和交付缺口沿用下節。
+**停在 Phase 06 的 06-16。** 已定位隔離 T615C 的 0x0004。DLP 首頁只交付 16 筆，卻先讀了第 17 筆。MSFS 內部位置已到 0x0260，與 DLP 回給主機的 0x0240 不符。不可直接跳過一筆。完整列舉仍 FAIL，未改產品、未操作實機。m130 失敗頁次及成因仍未知，實機操作前須重新確認。其餘矩陣和交付缺口沿用下節。
 
 ## 前次交接（2026-12-22，06-11）
 
@@ -168,6 +168,24 @@ Verification: Windows GNU 與 Debian 13.8 WSL2 PilotLinkM1 於倉庫根目錄依
 **完整列舉兩組均 FAIL。** 兩組 stdout 空白，均無第三次 0x51。零游標重列首頁，排除在此條件下靠同一目錄參照加零游標自動續列。仍無法判定裝置內部是否保留位置或為何拒絕 0x0240。建議下一步在隔離模擬器唯讀追蹤 0x51 的參數檢查及 VFS 呼叫結果，定位 0x0004 產生處，待核准。未改產品、未跑完整套件、未操作實機。兩卡片副本摘要複核通過，控制程式與服務均已退出，四個監聽埠已關閉。
 
 **證據異動。** 準備時誤在 06-14 副本重跑建置，cursor-Snl2krYP/build.log 已被增量建置輸出覆寫，原建置日誌未復原。hash 重新產生，執行檔摘要與 06-14 紀錄一致。未重跑舊實驗，已用 06-14 原始 trace 重新核對兩組請求與回覆通過。
+
+### 06-16　T615C 唯讀追蹤 0x51（2026-12-22）
+
+增量前 `codex/m7-vfs` 與 origin 均為 `c638af8`。使用者核准隔離模擬器唯讀追蹤，只提交本檔，保留未追蹤 AGENTS.md、status.md。要區分 DLP 入口參數檢查直接拒絕與 VFS 回錯後由 DLP 轉碼。未改產品、ROM、原始模擬器或卡片來源。
+
+**條件與證據。** PilotLinkM1、CloudpilotEmu 2.3.0、Sony T615C／4.1、NetSync 回環代理。沿用 06-15 的診斷執行檔（摘要相符）、M7_ARM=control、0x00e8、獨立瀏覽器上下文與 pages.img 新副本。每次以 `pilot-link list --port net:127.0.0.1 --timeout-secs 15 -D /M7CARD/PALM/PAGES` 重現 0x0004，退出 1、stdout 空白。證據位於 `target/m7-vfs/p06-3q0cw_f9/trace51-kem5xSFA/`。以暫存目錄解出的 WABT 及 m68k objdump 檢查副本，Playwright 只對測試頁提供加入觀測點的 WASM。記錄指令位址、暫存器與既有讀取的回傳值，未改來賓資料、分支或回傳值。原始 WASM 前後 SHA-256 一致。
+
+- control/ 首輪含模擬器輔助呼叫，90000 筆上限只涵蓋前 5 次 VFS 返回，無法判定。pass2/control/ 收窄觸發條件，捕獲兩次請求及錯誤路徑。pass3/control/ 進一步記錄驅動程式比較與回寫游標時讀到的數值。各輪保留 cpu.log、trace、err、exit、out。pass2、pass3 的 DLP 首頁摘要與 06-14 相同，第二次均原樣送回 0x0240。
+- 在證據目錄執行 `sha256sum -c checks.sha` 與 `python3 verify.py` PASS。後者以本機初始狀態中的 ROM 核對 pass3 指令碼、分支與數值，並核對封包及 CLI。cpu.log 為十六進位 PC、函式參數、D0–D7、A0–A4。一般列依 PC 和 ROM 指令碼篩選。pass3 第二欄 ffffffff 表示額外觀測，第三欄是函式回傳值。
+
+**定位結果 PASS。** 以下為本次 ROM 的執行位址，不能直接套用其他版本。
+
+1. 兩次均從 0x10051F7E 進入，通過非空與長度至少 12 bytes 的檢查到達 0x10051FC6，未走 0x10051FC0 的參數錯誤。0x1005206A 執行 A348、D2=20，對應 [VFSMgr.h 的 VFSDirEntryEnumerate](https://github.com/jichu4n/palm-os-sdk/blob/1fa22066/sdk-4/include/Extensions/ExpansionMgr/VFSMgr.h#L286)。
+2. 首頁 17 次 VFS 呼叫均成功。16 筆加標頭已用完 232 bytes（8 + 16 × 14）。第 17 次呼叫前 A4 保存 0x0240。MSFSDirEntryEnumerate 在 0x1024EFC4 讀出的內部位置已前進至 0x0260。DLP 回來才在 0x100520B4 發現 14 bytes 放不進剩餘的 0 bytes，跳至 0x100520EE。0x100520F6、0x100520F8 寫入先前保存的 0x0240 和筆數 16。封包只含 F0000.TXT 至 F0015.TXT。
+3. 第二次的第一次 VFS 呼叫，0x1024E544 比較 D7=0x0240 與 A2+0x12A 讀出的 0x0260。0x1024E548 未跳往相等分支，經 0x1024E54A 到 0x1024E554，驅動程式設定 D0.w=0x0502（[sysErrorClass](https://github.com/jichu4n/palm-os-sdk/blob/1fa22066/sdk-4/include/Core/System/ErrorBase.h#L123) 加 [sysErrParamErr 的 2](https://github.com/jichu4n/palm-os-sdk/blob/1fa22066/sdk-4/include/Core/System/SystemMgr.h#L697)）。0x101DAB02 和 0x1005206E 都觀察到 0x0502。
+4. DLP 錯誤轉換函式在 0x10050C70 比對 0x0502，0x10050C76 設定 4。0x10052168 取得 D3.w=4，送出 d1 00 00 04。驅動程式的游標不一致已足以解釋本次拒絕。
+
+**完整列舉仍 FAIL。** 直接改送 0x0260 有漏掉 F0016.TXT 的風險，不推算正式游標、不吞錯。下一步建議先離線評估 DLP 回覆大小上限及無遺漏的列舉方案，單頁容納合成目錄仍不算跨頁成功。未改驗收條件，未重跑 Cargo、未操作實機，m130 同因與否 UNVERIFIED。控制程式及服務已退出，四個監聽埠已關閉。
 
 ## Phase 05 交接（2026-12-22）
 
