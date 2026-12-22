@@ -83,6 +83,10 @@ Verification: Windows GNU 與 Debian 13.8 WSL2 PilotLinkM1 於倉庫根目錄依
 
 **增量審查。** `git diff --check`、`harness-validator retrospective --base f2ad786 --strict` PASS。五條路徑含原有未追蹤兩檔，實際差異僅核准三檔。工具辨識的兩筆完工聲明屬先前階段，本次另人工複核修正前後斷言、測試及模擬器結果。Phase 06 尚未完成。
 
+### 06-10　m130 Windows 空目錄重測
+
+增量前 `a80691c`，只改本檔。使用者確認 m130／4.1.2 已待機、同張防寫 SD 卡正常掛載及 COM8 不變，核准單次重測。核對 AX99100 COM8 狀態 OK，Windows 發行版 SHA-256 符合 06-9。執行 `target/release/pilot-link.exe list --port COM8 --max-baud 9600 -D /card1/PALM/EMPTY` PASS，退出 0，stdout 為 Empty directory。與 06-8 同一入口，未擷取實機封包。證據見 06-1 目錄 m130-win-empty-fixed/。下一步為 PAGES 跨頁列舉，需另行確認。
+
 ## Phase 05 交接（2026-12-22）
 
 **停在 Phase 05 完成、Phase 06 待授權。** 使用者要求先記錄交接。本次僅更新本檔。交接前 `codex/m7-vfs` 本機與 origin 均為 `599ea7007ead713ad97ef1545d916b7be22bd596`。既有 `AGENTS.md`、`status.md` 未追蹤且保留原狀。後者仍記載 Phase 04，續作以本節和下方 Phase 05 紀錄為準。
