@@ -50,6 +50,10 @@ Python 逐層核對路徑、目錄、原有檔案中繼資料及合成檔大小�
 
 增量前 `6debcfa`，只改本檔。使用者確認 Palm m130／Palm OS 4.1.2、同張 LOCK SD、RS-232、COM8 已就緒並核准單次列卡。核對 AX99100 COM8 狀態 OK 及 06-1 發行檔摘要。從根目錄執行 `target/release/pilot-link.exe list --port COM8 --max-baud 9600 -D /`，退出 0，唯一結果 `Volume /card1`，PASS。證據在 06-1 目錄 m130-win-vol/，含命令、stdout、stderr、退出碼。未取檔。下一步為已另行核准的單次卡根列舉。
 
+### 06-6　m130 Windows 卡根
+
+增量前 `fa74e41`，只改本檔。使用者確認 06-5 裝置與防寫卡維持原狀，核准一次。執行 `target/release/pilot-link.exe list --port COM8 --max-baud 9600 -D /card1`，退出 0。PALM、Audio、System Volume Information 均為目錄，與 06-4 根清單一致，PASS。未進入任何子目錄。證據見 m130-win-root/。下一步確認 PALM 第一層。
+
 ## Phase 05 交接（2026-12-22）
 
 **停在 Phase 05 完成、Phase 06 待授權。** 使用者要求先記錄交接。本次僅更新本檔。交接前 `codex/m7-vfs` 本機與 origin 均為 `599ea7007ead713ad97ef1545d916b7be22bd596`。既有 `AGENTS.md`、`status.md` 未追蹤且保留原狀。後者仍記載 Phase 04，續作以本節和下方 Phase 05 紀錄為準。
