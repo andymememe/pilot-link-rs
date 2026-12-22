@@ -87,6 +87,14 @@ Verification: Windows GNU 與 Debian 13.8 WSL2 PilotLinkM1 於倉庫根目錄依
 
 增量前 `a80691c`，只改本檔。使用者確認 m130／4.1.2 已待機、同張防寫 SD 卡正常掛載及 COM8 不變，核准單次重測。核對 AX99100 COM8 狀態 OK，Windows 發行版 SHA-256 符合 06-9。執行 `target/release/pilot-link.exe list --port COM8 --max-baud 9600 -D /card1/PALM/EMPTY` PASS，退出 0，stdout 為 Empty directory。與 06-8 同一入口，未擷取實機封包。證據見 06-1 目錄 m130-win-empty-fixed/。下一步為 PAGES 跨頁列舉，需另行確認。
 
+### 06-11　m130 Windows PAGES 阻礙
+
+增量前 `696a325`，只改本檔。使用者確認同張防寫卡、COM8、9600 baud，核准單次列舉。06-9 Windows 發行版執行 `target/release/pilot-link.exe list --port COM8 --max-baud 9600 -D /card1/PALM/PAGES`，預期 F0000.TXT 至 F1535.TXT 各一次。實際退出 1，VFSDirEntryEnumerate 回報 0x0004，stdout 0 bytes，FAIL。見 m130-win-pages/。未重試，未取檔。未擷取本次逐框資料，m130 失敗頁次、游標及拒絕原因均 UNVERIFIED。
+
+**離線對照。** 0.12.5 include/pi-dlp.h 將 0x0004 列為 dlpErrParam。Phase 04 的 p04/slarge/trace 是 T615C 的原版記錄，首次請求 0x4108 bytes，首批 1188 筆、游標 0x94c0，沿用游標及請求量後收到 d1 00 00 04。用記憶體中的 tests/vfs.rs pages 合成端、`rustc --edition=2024 --test -` 與 06-9 Windows CLI 核對首批 1188 筆、游標 0x94c0 及下一請求。第二頁正常回 348 筆時清單 1536 筆完整通過，僅將第二頁換成 0x0004 即在成功斷言重現失敗。見 pages-control/ok.log、param.log。此對照只能確認 CLI 的處理，不能解釋裝置為何拒絕。不可將錯誤當作列舉終點。
+
+**待決策。** 06-9 空目錄修正已通過實機重測。建議先在隔離 T615C／4.1 載入 Phase 04 pages.img 副本，擷取 Rust 發行版列舉的請求與回覆，再以本機診斷副本只改每頁請求量，比較游標、筆數及結束狀態，保留原驗收條件。改變實驗條件前待核准。未核准修改產品程式或再次操作實機。三格實機、Windows T615C、平台負向實測、README 與驗收仍待完成。
+
 ## Phase 05 交接（2026-12-22）
 
 **停在 Phase 05 完成、Phase 06 待授權。** 使用者要求先記錄交接。本次僅更新本檔。交接前 `codex/m7-vfs` 本機與 origin 均為 `599ea7007ead713ad97ef1545d916b7be22bd596`。既有 `AGENTS.md`、`status.md` 未追蹤且保留原狀。後者仍記載 Phase 04，續作以本節和下方 Phase 05 紀錄為準。
