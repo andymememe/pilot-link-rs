@@ -19,7 +19,7 @@ use pilot_link::protocol::{
 
 mod file;
 mod sync;
-const USAGE: &str = "Usage: pilot-link (list [-D|--vfsdir <path>] | fetch --name <database> --output <new-dir> | backup --output <new-dir> [--profile palm-desktop] | install --input <file> [--apply] | restore --input <dir> [--apply] | sync --root <dir> --source <id> [--init] [--apply] [--allow-overwrite] [--allow-delete]) --port <serial port | usb: | net:local-IPv4 | bluetooth:device-address> [--timeout-secs <seconds>] [--max-baud <rate>]\n       pilot-link file [--header|-H] [--list|-l] FILE (select at least one view)";
+const USAGE: &str = "Usage: pilot-link (list [-D|--vfsdir <path>] | fetch [-D|--vfsdir <path>] --name <database-or-file> --output <new-dir> | backup --output <new-dir> [--profile palm-desktop] | install --input <file> [--apply] | restore --input <dir> [--apply] | sync --root <dir> --source <id> [--init] [--apply] [--allow-overwrite] [--allow-delete]) --port <serial port | usb: | net:local-IPv4 | bluetooth:device-address> [--timeout-secs <seconds>] [--max-baud <rate>]\n       pilot-link file [--header|-H] [--list|-l] FILE (select at least one view)";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
 struct Options {
@@ -90,7 +90,7 @@ fn options(
     let mut max_baud = None;
     while let Some(option) = arguments.next() {
         match option.as_str() {
-            "-D" | "--vfsdir" if command == "list" && vfsdir.is_none() => {
+            "-D" | "--vfsdir" if matches!(command, "list" | "fetch") && vfsdir.is_none() => {
                 let path = arguments.next().ok_or("missing VFS path")?;
                 if path != "/"
                     && !path
@@ -128,10 +128,8 @@ fn options(
                 name = Some(
                     arguments
                         .next()
-                        .filter(|v| {
-                            !v.is_empty() && v.len() <= 31 && v.is_ascii() && !v.starts_with("--")
-                        })
-                        .ok_or("--name requires an exact ASCII database name (1-31 bytes)")?,
+                        .filter(|v| !v.is_empty() && v.is_ascii() && !v.starts_with("--"))
+                        .ok_or("--name requires an exact ASCII name")?,
                 );
             }
             "--port" if port.is_none() => {
@@ -172,6 +170,22 @@ fn options(
     }
     if command == "fetch" && name.is_none() {
         return Err("--name is required");
+    }
+    if let Some(file) = &name {
+        if let Some(path) = &vfsdir {
+            if path == "/"
+                || !safe_part(file)
+                || file.len() > 255
+                || file.ends_with([' ', '.'])
+                || file.contains([':', '*', '?', '"', '<', '>', '|'])
+                || file.eq_ignore_ascii_case(MARKER)
+                || reserved(file.split('.').next().unwrap())
+            {
+                return Err("expected a card directory and a safe single filename");
+            }
+        } else if file.len() > 31 {
+            return Err("database name exceeds 31 bytes");
+        }
     }
     if let Some(cfg) = &sync {
         cfg.validate(apply)?;
@@ -311,6 +325,18 @@ fn run(
             .map_err(|error| format!("Bluetooth HotSync: {error}"))
     };
     if let Some(path) = vfsdir {
+        if let (Some(dir), Some(name)) = (&directory, &name) {
+            verify_directory(dir).map_err(|e| e.to_string())?;
+            let mut out = File::create_new(dir.join(name)).map_err(|e| e.to_string())?;
+            read_session()?
+                .fetch_vfs(timeout, &path, name, &mut out)
+                .and_then(|()| out.sync_all())
+                .map_err(|e| format!("{path}/{name}: {e}"))?;
+            drop(out);
+            complete(dir, Ok(()))?;
+            println!("Saved {name}");
+            return Ok(());
+        }
         let entries = read_session()?
             .list_vfs(timeout, &path)
             .map_err(|e| format!("{path}: {e}"))?;
@@ -555,6 +581,18 @@ fn complete(dir: &Path, result: Result<(), String>) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+fn reserved(base: &str) -> bool {
+    let key = base.trim().to_ascii_uppercase();
+    key.is_empty()
+        || matches!(
+            key.as_str(),
+            "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+        )
+        || (key.len() == 4
+            && (key.starts_with("COM") || key.starts_with("LPT"))
+            && key.as_bytes()[3].is_ascii_digit())
+}
+
 fn filename(name: &[u8], resource: bool) -> io::Result<String> {
     let mut base = String::new();
     for &b in name {
@@ -564,13 +602,7 @@ fn filename(name: &[u8], resource: bool) -> io::Result<String> {
             base.push_str(&format!("%{b:02X}"))
         }
     }
-    let key = base.trim().to_ascii_uppercase();
-    if key.is_empty()
-        || matches!(key.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || (key.len() == 4
-            && (key.starts_with("COM") || key.starts_with("LPT"))
-            && key.as_bytes()[3].is_ascii_digit())
-    {
+    if reserved(&base) {
         return Err(io::Error::other("reserved filename"));
     }
     base.push_str(if resource { ".prc" } else { ".pdb" });
@@ -580,6 +612,49 @@ fn filename(name: &[u8], resource: bool) -> io::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn vfs_fetch_names() {
+        for name in [
+            "..",
+            "a/b",
+            "a\\b",
+            "NUL.txt",
+            "COM1.x",
+            "a:b",
+            "a.",
+            "a ",
+            ".INCOMPLETE",
+            "bad*",
+        ] {
+            assert!(
+                options(
+                    "fetch",
+                    [
+                        "-D", "/card1", "--name", name, "--port", "usb:", "--output", "x"
+                    ]
+                    .map(String::from)
+                    .into_iter()
+                )
+                .is_err()
+            );
+        }
+        let args = [
+            "--name",
+            "12345678901234567890123456789012",
+            "--port",
+            "usb:",
+            "--output",
+            "x",
+        ];
+        assert!(options("fetch", args.map(String::from).into_iter()).is_err());
+        assert!(
+            options(
+                "fetch",
+                args.into_iter().chain(["-D", "/card1"]).map(String::from)
+            )
+            .is_ok()
+        );
+    }
     #[test]
     fn vfs_list_paths() {
         for path in ["/", "/SmallCard", "/SmallCard/PALM"] {

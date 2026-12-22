@@ -353,6 +353,10 @@ enum Protocol {
 pub struct UsbSession(Protocol);
 
 impl UsbSession {
+    pub(super) fn uses_padp(&self) -> bool {
+        matches!(self.0, Protocol::Padp(..))
+    }
+
     pub fn accept(timeout: Duration) -> io::Result<Self> {
         let deadline = deadline_after(timeout)?;
         let endpoints = Endpoints::open(deadline)?;

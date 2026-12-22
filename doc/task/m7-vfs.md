@@ -12,6 +12,12 @@
 
 增量前 c7164bc，修改 dlp.rs、net.rs、padp.rs、usb.rs 與本紀錄。Windows `cargo test --lib` 42 項 PASS，`git diff --check` PASS。合成 NET 測試 09、4a、8b、8d 與回繞，拒絕超量、錯號與空框。USB PADP 重播涵蓋 12 至 15、同號重送、長標頭與一般步進恢復。9600 baud、30 秒計算上限 14400 bytes，實際吞吐 UNVERIFIED。下一步接上 fetch、失敗收尾與正常 CLI。
 
+### 05-3　取檔及 CLI 回歸
+
+增量前 869bef9。修改 src/bin/pilot-link.rs、dlp.rs、usb.rs、tests/vfs.rs 及本紀錄。Windows `cargo test vfs` 8 項聚焦案例通過。Windows GNU 及 Debian PilotLinkM1 `cargo test --test vfs -- --nocapture` 各 14 個情境 PASS，`git diff --check` PASS。僅本機 NET 合成端，逐框核對命令。退出 0 含無卡、列卡、根、PALM、空目錄、1536 筆跨頁、兩次取檔及重連。退出 1 含不支援、缺檔、關檔失敗、短讀及逾時。既有輸出拒寫。兩個尾段故障以合成檔長 131074 模擬剩餘 2 bytes，均保留 131072 bytes 正確前綴與標記，未再送命令。
+
+輸出與來源逐位元組相等。Node crypto 另算同一合成序列的 SHA-256，空檔 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855，131073 bytes 為 59143c73fbc669c18bdeb36c7cfa13888c03a2d935b18d939c628692360c16ff，符合步驟 8。下一步 SJ30 原生初始化。
+
 ## 實機交接
 
 ### Phase 04　步驟 9 基準結論（2026-12-22）

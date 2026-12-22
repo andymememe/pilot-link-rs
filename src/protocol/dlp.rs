@@ -16,6 +16,8 @@ use super::{
 };
 
 const FILE_OPEN: u8 = 0x44;
+const FILE_ATTR: u8 = 0x4c;
+const FILE_SIZE: u8 = 0x5c;
 const FILE_READ: u8 = 0x47;
 const FILE_CLOSE: u8 = 0x45;
 const DIR_ENUM: u8 = 0x51;
@@ -89,6 +91,10 @@ impl fmt::Display for Error {
             Self::Palm { command, status } => {
                 write!(formatter, "{command}: Palm DLP status 0x{status:04x}")?;
                 match *status {
+                    2 if *command == "VFSVolumeEnumerate" => {
+                        write!(formatter, " (VFS not supported)")?
+                    }
+                    5 if *command == "VFSFileOpen" => write!(formatter, " (path not found)")?,
                     SYNC_ERROR => write!(formatter, " (sync error or cancellation)")?,
                     3 | 0x10 => write!(formatter, " (insufficient memory or storage)")?,
                     9 => write!(formatter, " (database already exists)")?,
@@ -581,7 +587,63 @@ fn vfs<T>(
     result.and_then(|value| end.map(|_| value))
 }
 
+fn copy_vfs(
+    request: &mut Request<'_>,
+    handle: [u8; 4],
+    limit: u32,
+    out: &mut impl io::Write,
+) -> Result<io::Result<()>, Error> {
+    let mut field = |cmd| {
+        let reply = request(cmd, &handle)?;
+        let bytes = one(cmd, &reply)?
+            .try_into()
+            .map_err(|_| invalid(cmd, "expected four bytes"))?;
+        Ok::<_, Error>(u32::from_be_bytes(bytes))
+    };
+    let attrs = field(FILE_ATTR)?;
+    if attrs & 0x00100010 != 0 {
+        return Err(invalid(FILE_ATTR, "cannot fetch a directory"));
+    }
+    let mut left = field(FILE_SIZE)?;
+    while left > 0 {
+        let n = left.min(limit);
+        let data = request(FILE_READ, &[handle, n.to_be_bytes()].concat())?;
+        if data.is_empty() || data.len() > n as usize {
+            return Err(invalid(FILE_READ, "invalid data length"));
+        }
+        if let Err(e) = out.write_all(&data) {
+            return Ok(Err(e));
+        }
+        left -= data.len() as u32;
+    }
+    Ok(out.flush())
+}
+
 impl ReadSession {
+    pub fn fetch_vfs(
+        mut self,
+        timeout: Duration,
+        path: &str,
+        name: &str,
+        out: &mut impl io::Write,
+    ) -> io::Result<()> {
+        let limit = match &self {
+            Self::Serial(s) => read_limit(s.baud_rate(), timeout),
+            Self::Usb(s) if s.uses_padp() => u16::MAX as u32,
+            _ => 65536,
+        };
+        vfs_name(FILE_OPEN, name.as_bytes()).map_err(io::Error::other)?;
+        vfs(&mut self.requests(timeout), |request, cards| {
+            with_vfs_file(
+                request,
+                cards,
+                &format!("{path}/{name}"),
+                |request, handle| copy_vfs(request, handle, limit, out),
+            )
+        })
+        .map_err(io::Error::other)?
+    }
+
     pub fn list_vfs(mut self, timeout: Duration, path: &str) -> Result<Vec<VfsEntry>, Error> {
         vfs(&mut self.requests(timeout), |request, cards| {
             if path == "/" {
@@ -593,6 +655,32 @@ impl ReadSession {
             with_vfs_file(request, cards, path, directory)
         })
     }
+}
+
+#[test]
+fn vfs_write_failure_still_closes() {
+    let mut calls = vec![];
+    let mut request = |cmd, _: &[u8]| {
+        calls.push(cmd);
+        Ok(match cmd {
+            FILE_READ => vec![1],
+            FILE_CLOSE => vec![0xc5, 0, 0, 0],
+            _ => vec![cmd | 128, 1, 0, 0, 32, 4, 0, 0, 0, 1],
+        })
+    };
+    let mut out = &mut [][..];
+    let result = with_vfs_file(
+        &mut request,
+        &[("card1".into(), [0, 1])],
+        "/card1/test",
+        |r, h| copy_vfs(r, h, 1, &mut out),
+    )
+    .unwrap();
+    assert_eq!(result.unwrap_err().kind(), io::ErrorKind::WriteZero);
+    assert_eq!(
+        calls,
+        [FILE_OPEN, FILE_ATTR, FILE_SIZE, FILE_READ, FILE_CLOSE]
+    );
 }
 
 #[test]
@@ -1268,6 +1356,8 @@ fn expect_no_arguments(command: u8, bytes: &[u8]) -> Result<(), Error> {
 
 fn command_name(command: u8) -> &'static str {
     match command {
+        FILE_ATTR => "VFSFileGetAttributes",
+        FILE_SIZE => "VFSFileSize",
         FILE_READ => "VFSFileRead",
         FILE_OPEN => "VFSFileOpen",
         FILE_CLOSE => "VFSFileClose",
