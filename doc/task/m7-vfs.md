@@ -2,6 +2,10 @@
 
 ## 最新交接（2026-12-22）
 
+**停在 Phase 06 的 06-12。** 使用者核准 06-11 的 PAGES 跨頁列舉診斷。已在隔離 T615C 重現 Rust 第二次請求失敗，縮小兩次請求量均無效。未改產品、未操作實機。下一步建議另議如何驗證續頁參數。m130 的失敗頁次及原因仍待查，實機操作前須重新確認。其餘矩陣和交付缺口沿用下節。
+
+## 前次交接（2026-12-22，06-11）
+
 **停在 Phase 06 的 06-11。** 使用者指定本次只記錄交接，診斷實驗留到另一個 session。交接前 `codex/m7-vfs` 與 origin 同為 `ce7929255888d58d167c5cc7102fda4513d46620`，本次只改本檔。既有未追蹤 `AGENTS.md`、`status.md` 保留，後者仍停在 Phase 04。續作先核對 Git 狀態、[核准計畫與矩陣](../milestone/m7-vfs.md#驗證計畫)及下方 06-9 至 06-11。
 
 - **已確認。** `a80691c` 修正首次目錄列舉回傳 0x290d 的處理，後頁同碼仍報錯。兩平台各 66 項測試、16 個 release CLI 情境及建置通過，新發行檔摘要見 06-9。模擬器回歸通過五格，Windows T615C 代理啟動受阻。m130 Windows 已完成 SD 來源預檢、列卡、卡根及 PALM，修正後 EMPTY 實機重測通過（`696a325`）。
@@ -104,6 +108,20 @@ Verification: Windows GNU 與 Debian 13.8 WSL2 PilotLinkM1 於倉庫根目錄依
 **離線對照。** 0.12.5 include/pi-dlp.h 將 0x0004 列為 dlpErrParam。Phase 04 的 p04/slarge/trace 是 T615C 的原版記錄，首次請求 0x4108 bytes，首批 1188 筆、游標 0x94c0，沿用游標及請求量後收到 d1 00 00 04。用記憶體中的 tests/vfs.rs pages 合成端、`rustc --edition=2024 --test -` 與 06-9 Windows CLI 核對首批 1188 筆、游標 0x94c0 及下一請求。第二頁正常回 348 筆時清單 1536 筆完整通過，僅將第二頁換成 0x0004 即在成功斷言重現失敗。見 pages-control/ok.log、param.log。此對照只能確認 CLI 的處理，不能解釋裝置為何拒絕。不可將錯誤當作列舉終點。
 
 **待決策。** 06-9 空目錄修正已通過實機重測。建議先在隔離 T615C／4.1 載入 Phase 04 pages.img 副本，擷取 Rust 發行版列舉的請求與回覆，再以本機診斷副本只改每頁請求量，比較游標、筆數及結束狀態，保留原驗收條件。改變實驗條件前待核准。未核准修改產品程式或再次操作實機。三格實機、Windows T615C、平台負向實測、README 與驗收仍待完成。
+
+### 06-12　PAGES 跨頁列舉診斷（2026-12-22）
+
+增量前 `codex/m7-vfs` 與 origin 同為 `9d909f6`。核准 06-11 實驗，只提交本檔，保留未追蹤 AGENTS.md、status.md。證據在 `target/m7-vfs/p06-3q0cw_f9/pages-5LGz3B0B/`。PilotLinkM1、CloudpilotEmu 2.3.0、T615C／4.1、NetSync 回環代理，同一隔離工作階段掛載 p04/pages.img 新副本。原圖及副本實驗後 SHA-256 均符合前次交接。首次插卡後畫面轉到卡片啟動器，等待交握逾時，未送 0x51（release/），回到 HotSync 後開始對照。
+
+假設請求過大導致續頁遭拒，縮小後應能取得第二頁。基準為 06-9 Linux 發行檔，摘要相符。在 copy/ 只改 src/protocol/dlp.rs 的 0x4108u32 請求常數，保留回覆上限。以 Rust 1.100.1 執行 `cargo build --release --locked --offline --bin pilot-link`，兩次成功，差異見 size.diff、short.diff，摘要見 small/hash、short-hash。各自獨立連線執行 `pilot-link list --port net:127.0.0.1 --timeout-secs 15 -D /M7CARD/PALM/PAGES`，以 strace -xx -s 40 保留網路呼叫前段。
+
+| 證據目錄 | 每次 0x51 請求 bytes | 首頁狀態／筆數 | 回傳及次頁送出游標 | 次頁狀態 | 退出碼 |
+| --- | --- | --- | --- | --- | --- |
+| base | 0x4108 | 0x0000／1188 | 0x94c0 | 0x0004 | 1 |
+| small | 0x2008 | 0x0000／585 | 0x4960 | 0x0004 | 1 |
+| short | 0x00e8 | 0x0000／16 | 0x0240 | 0x0004 | 1 |
+
+**三組完整性均 FAIL。** Python 複核各組 trace、out、err、exit。初始游標皆為零，同次連線第二次請求只替換游標，回覆均為 `d1 00 00 04`。stdout 全空，無法核對 1536 筆名稱及類型。short 首頁已使用短參數格式 20 e8，仍在第二次失敗。縮小請求量未解決問題，停止調整。尚無法判定哪個參數遭拒，不將錯誤視為終頁。建議先比對可信的成功續頁紀錄或協定定義，再決定下一個單變因實驗。未啟動新實驗，控制程式與實驗服務均已退出。未變更產品或重跑整套測試，未操作實機，維持 Phase 06。
 
 ## Phase 05 交接（2026-12-22）
 
