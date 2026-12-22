@@ -22,7 +22,7 @@ Verification: `python -B target/m7-vfs/sj30-6a-pusvd8wt/review.py` PASS。複核
 - NET 實測 09、4a、8b → 8d。每個完整資料框與回覆均計入下一命令編號，資料框沿用請求號。`net.rs` 每次只推進 1。`usb.rs` 已分流至 NetSession，但 profile 未匹配 SJ30 的 054c:0066，現有 Standard 查詢 04 也不同於實測 Visor 03、01。Phase 05 需納入該機型辨識與初始化，保留其他機型行為。方案 C 不代表 Rust 已支援此裝置。
 - 短讀反例：m130 實機 `real-short-0iu0jfvu` 尾段請求 2、回報 1、未見資料框。僅 PTY 合成收到 1 byte。T615C 模擬器 `net-short-EpukJque` 宣告 2 後逾時。兩次失敗實驗均僅留 131072 bytes，不能推定裝置內部原因或 SJ30 短讀行為。未另做實機故障注入。
 
-**Harness：UNVERIFIED。** `harness-validator --stage retrospective --base 761fb75`（allow 與 log 僅本檔，plan 為 doc/milestone/m7-vfs.md）辨識一項完成紀錄，exit 1。四項 OUTSIDE_APPROVAL 均為開工前已存在的未追蹤內容：.codex-attachments/ 下的 image-1797698446494.jpg、AGENTS.md、pilot-link-0.12.5.code-workspace、status.md。未修改或提交，未擴大 allow。初次缺少標準完成欄位的問題已補正。此檢查仍未通過，下一階段前須處理範圍判定。未修改正式程式，本輪未重跑 Cargo、雙平台建置或模擬器。
+**Harness 最終複核 PASS（2026-12-22）。** 增量前 `f0a1eb2`。先前四項 OUTSIDE_APPROVAL 已解決。使用者核准 `.gitignore`、`AGENTS.md`、`status.md`，連同本檔共四個核准路徑。附件與工作區設定依核准規則忽略。AGENTS.md 未改動，status.md 同步本機進度，兩者保持未追蹤。以 `761fb75` 為基準執行 harness-validator retrospective --strict，指定第二批計畫與本紀錄，辨識一項完成紀錄，exit 0。重跑 review.py 與 git diff --check 通過。僅複核既有證據，未重跑實機、Cargo、雙平台建置或模擬器。
 
 ### 交接與原始證據
 

@@ -18,3 +18,5 @@ Cargo.lock
 /target
 #**/*.rs.bk
 .vscode
+.codex-attachments/*
+*.code-workspace
