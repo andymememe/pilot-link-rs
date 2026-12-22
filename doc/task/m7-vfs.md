@@ -2,7 +2,7 @@
 
 ## 最新交接（2026-12-22）
 
-**Phase 06 進行中，見 06-17。** T615C 擴大重讀及 m130 Windows 清單均為 1536 筆完整。T615C 原游標仍被拒，未擷取 m130 封包。實機每次操作仍需確認。
+**Phase 06 進行中，見 06-18。** m130 Windows 已列出全部 1536 筆及取回兩個檔案，缺目錄測試交握逾時，已停止。待確認後重測。兩平台無卡、中斷、重連、來源複核、m130 Linux、SJ30 Windows、Windows T615C、最終審查與驗收尚待完成。
 
 ## 前次交接（2026-12-22，06-11）
 
@@ -15,6 +15,14 @@
 - **操作界線與剩餘工作。** 上次命令已退出，無進行中的測試。所有單次實機授權已用完，掌機、卡片及連線現況待重新確認。任何實機操作前先向使用者確認。三格 Rust 實機均未完成，另待兩平台無卡及主機中斷、Windows T615C、README、最終技術與 Harness 複核、使用者驗收及 PR。
 
 ## Phase 06　發行版重測與交付（2026-12-22）
+
+### 06-18　m130 Windows 取檔及負向測試（2026-12-22）
+
+增量前 `f65449e`。只改本檔，保留既有未追蹤 AGENTS.md、status.md。以下沿用 06-17 發行檔與同張防寫 SD，證據相對 target/m7-vfs/p06-3q0cw_f9/retry-yMOXM1Mw/。使用者逐次核准，啟動前核對 SHA-256 與 AX99100 COM8。
+
+- **取檔 PASS。** 分別執行 `pilot-link fetch --port COM8 --max-baud 9600 -D /card1/PALM --name ZERO.BIN --output NEW_DIR` 及改用 SAMPLE.BIN 的命令，各自獨立連線及全新目錄，均退出 0。m130-zero/files、m130-sample/files 無 .incomplete，0、131073 bytes 與合成來源逐位元組相符，SHA-256 皆同 06-3。
+- **輸出衝突 PASS（本機）。** Windows 與 PilotLinkM1 各執行 `pilot-link fetch --port net:127.0.0.1 -D /card1/PALM --name SAMPLE.BIN --output EXISTING_DIR`。兩者在開啟連線前退出 1，只有原有 SAMPLE.BIN，內容未變。見 conflict-nt-292v5vxy、conflict-posix-ot37e92w。
+- **交握逾時。** `pilot-link list --port COM8 --max-baud 9600 -D /card1/PALM/M7NONE` 首次在 Serial handshake 退出 1，未測到缺目錄即停止（m130-missing-path/）。
 
 ### 06-17　續頁錯誤後核對前綴並擴大重讀（2026-12-22）
 
