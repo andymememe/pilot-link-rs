@@ -58,6 +58,14 @@ Python 逐層核對路徑、目錄、原有檔案中繼資料及合成檔大小�
 
 增量前 `d848799`，只改本檔。使用者確認 06-5 裝置與防寫卡維持原狀，核准一次。執行 `target/release/pilot-link.exe list --port COM8 --max-baud 9600 -D /card1/PALM`，退出 0。四個目錄 Launcher、programs、EMPTY、PAGES 及兩檔 ZERO.BIN、SAMPLE.BIN，與原版 run-_wqigh0r 一致，與讀卡機相較僅兩檔大小寫不同，PASS。證據見 m130-win-palm/。下一步確認 EMPTY。
 
+### 06-8　m130 Windows 空目錄阻礙
+
+增量前 `8c3bed5`，只改本檔。使用者確認 06-5 裝置與防寫卡維持原狀，核准一次。執行 `target/release/pilot-link.exe list --port COM8 --max-baud 9600 -D /card1/PALM/EMPTY`，預期退出 0 並顯示 Empty directory，實際退出 1，stdout 空白，stderr 為 `VFSDirEntryEnumerate: Palm DLP status 0x290d`，FAIL。見 m130-win-empty/。已停止實測，未重試。掌機畫面及實際封包未確認。
+
+**離線定位。** 06-4 已證實目錄為空。對照本檔 Phase 04 引用的 Palm OS 4 SDK expErrEnumerationEmpty。src/protocol/dlp.rs 第 451 行只在列磁碟區時接受 0x290d，directory 第 533 行將首個 0x51 的同一狀態直接傳回。tests/vfs.rs 第 226 行只給成功空頁。從記憶體擷取該測試 empty 案例，以 `rustc --edition=2024 --test -` 建立本機合成端，保持同一 06-1 Windows release CLI、請求及關檔和 EndOfSync 檢查。只切換 0x51 的回覆，成功空頁退出 0 且輸出符合預期，0x290d 重現同一錯誤，測試在預期成功斷言失敗。見 empty-control/ok.log、290d.log。未改追蹤的測試或程式。
+
+**待核准修正。** 建議只在首次列目錄且游標為零時將 0x290d 視為空目錄，後續頁及其他錯誤維持失敗。提請擴充至 src/protocol/dlp.rs、tests/vfs.rs，沿用本檔記錄。驗收條件與矩陣不變。先確認修正前回歸在預期斷言失敗，再驗成功空頁、首筆 0x290d、後頁錯誤不交付部分結果及關檔收尾。重跑兩平台測試、建置及受影響回歸，記錄新摘要。實機重測另行確認。Windows T615C 仍受 06-3 的代理啟動限制，三格實機均未通過，README、完整技術驗證、驗收與 PR 尚待完成。
+
 ## Phase 05 交接（2026-12-22）
 
 **停在 Phase 05 完成、Phase 06 待授權。** 使用者要求先記錄交接。本次僅更新本檔。交接前 `codex/m7-vfs` 本機與 origin 均為 `599ea7007ead713ad97ef1545d916b7be22bd596`。既有 `AGENTS.md`、`status.md` 未追蹤且保留原狀。後者仍記載 Phase 04，續作以本節和下方 Phase 05 紀錄為準。
