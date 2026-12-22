@@ -66,6 +66,23 @@ Python 逐層核對路徑、目錄、原有檔案中繼資料及合成檔大小�
 
 **待核准修正。** 建議只在首次列目錄且游標為零時將 0x290d 視為空目錄，後續頁及其他錯誤維持失敗。提請擴充至 src/protocol/dlp.rs、tests/vfs.rs，沿用本檔記錄。驗收條件與矩陣不變。先確認修正前回歸在預期斷言失敗，再驗成功空頁、首筆 0x290d、後頁錯誤不交付部分結果及關檔收尾。重跑兩平台測試、建置及受影響回歸，記錄新摘要。實機重測另行確認。Windows T615C 仍受 06-3 的代理啟動限制，三格實機均未通過，README、完整技術驗證、驗收與 PR 尚待完成。
 
+### 06-9　m130 空目錄修正
+
+使用者核准 06-8 所提修正。增量前 `f2ad786493dac8286ca4f0e74a5f4a4ea9dff017`，分支 `codex/m7-vfs`，核准路徑為 `src/protocol/dlp.rs`、`tests/vfs.rs` 和本檔。保留未追蹤 AGENTS.md、status.md。先重現首筆 0x290d，確認後頁錯誤不交付部分結果，再執行兩平台回歸與建置。實機重測另行確認。
+
+**離線修正與回歸。** 兩平台以同一份新增的 tests/vfs.rs 執行 `cargo test --test vfs -- --nocapture`。修正前均在 empty-status 成功斷言失敗，明示 0x290d。初次在 request 層比對仍同樣失敗，因傳輸回傳原始框，one 解析時才產生 Palm 錯誤。改在 directory 解析首筆回覆時辨認 0x290d。游標 0 已加入防重集合，不會在後頁再次發出。成功空頁及首筆 0x290d 均顯示 Empty directory 並退出 0。首頁有一檔、第二頁回同一錯誤時退出 1，stdout 為空且 stderr 保留錯誤碼。均核對關檔與 EndOfSync。
+
+Verification: Windows GNU 與 Debian 13.8 WSL2 PilotLinkM1 於倉庫根目錄依序執行 `cargo test --test vfs -- --nocapture` PASS、`cargo test` PASS（各 66 項）、`cargo build --verbose` PASS、`cargo build --release --bin pilot-link` PASS、`cargo test --release --test vfs -- --nocapture` PASS（各 16 個情境）。既有未使用項目警告仍在。Windows `rustfmt --check --edition 2024 --config skip_children=true src/protocol/dlp.rs tests/vfs.rs` PASS。06-1 證據目錄 empty-fix/ 下 win、linux 各有 before-0.log、after-0.log（首次未生效）、fixed-0.log 至 fixed-4.log（最終五項檢查）。
+
+| 發行版 | 修正後 SHA-256 |
+|---|---|
+| Windows GNU | `3628c4374fce60ff26bc7585d33025e462225f9e3ee0becee730b34145795794` |
+| PilotLinkM1 | `35d2afd4b65ad7926f9f69181e4d8fc924a48f751f8ed3def7f511d625704b21` |
+
+**受影響的模擬器回歸。** PilotLinkM1 使用新發行版，依 06-3 相同的 CloudpilotEmu 2.3.0 T615C／4.1 NetSync 隔離環境與命令重測，在列 PALM 後增加 `pilot-link list --port net:127.0.0.1 --timeout-secs 15 -D /M7CARD/PALM/EMPTY`。共七次退出 0，空目錄顯示 Empty directory，兩檔逐位元組符合來源，長度及 SHA-256 同 06-3，重連後 PALM 五項一致。證據見 sl-fix/ 下各 .log、.err、.exit 及兩個 .bin-out/。Windows T615C 仍因 06-3 代理限制為 UNVERIFIED。06-2 的拒絕與 RAM 路徑未進入 directory，沿用原結果。m130 實機尚未重測，先前失敗紀錄保留，下一步另請確認一次 Windows EMPTY。
+
+**增量審查。** `git diff --check`、`harness-validator retrospective --base f2ad786 --strict` PASS。五條路徑含原有未追蹤兩檔，實際差異僅核准三檔。工具辨識的兩筆完工聲明屬先前階段，本次另人工複核修正前後斷言、測試及模擬器結果。Phase 06 尚未完成。
+
 ## Phase 05 交接（2026-12-22）
 
 **停在 Phase 05 完成、Phase 06 待授權。** 使用者要求先記錄交接。本次僅更新本檔。交接前 `codex/m7-vfs` 本機與 origin 均為 `599ea7007ead713ad97ef1545d916b7be22bd596`。既有 `AGENTS.md`、`status.md` 未追蹤且保留原狀。後者仍記載 Phase 04，續作以本節和下方 Phase 05 紀錄為準。

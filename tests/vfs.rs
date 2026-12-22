@@ -63,6 +63,9 @@ impl Peer {
                 body.push(42)
             }
         }
+        self.page_reply(cursor, Ok(&body));
+    }
+    fn page_reply(&mut self, cursor: u32, reply: Result<&[u8], u16>) {
         self.call(
             0x51,
             &[
@@ -71,7 +74,7 @@ impl Peer {
                 0x4108u32.to_be_bytes(),
             ]
             .concat(),
-            Ok(&body),
+            reply,
         );
     }
 }
@@ -96,6 +99,8 @@ fn vfs_cli() {
         "root",
         "palm",
         "empty",
+        "empty-status",
+        "page-error",
         "pages",
         "zero",
         "sample",
@@ -108,8 +113,8 @@ fn vfs_cli() {
         let path = match case {
             "none" | "unsupported" | "volumes" => "/",
             "root" => "/SmallCard",
-            "empty" => "/SmallCard/PALM/EMPTY",
-            "pages" => "/SmallCard/PALM/PAGES",
+            "empty" | "empty-status" => "/SmallCard/PALM/EMPTY",
+            "pages" | "page-error" => "/SmallCard/PALM/PAGES",
             _ => "/SmallCard/PALM",
         };
         let fetch = matches!(
@@ -224,6 +229,11 @@ fn vfs_cli() {
                             p.page(7, u32::MAX, &pages[900..]);
                         }
                         "empty" => p.page(0, u32::MAX, &[]),
+                        "empty-status" => p.page_reply(0, Err(0x290d)),
+                        "page-error" => {
+                            p.page(0, 7, &pages[..1]);
+                            p.page_reply(7, Err(0x290d));
+                        }
                         "root" => p.page(0, u32::MAX, &[(16, "PALM".into())]),
                         _ => p.page(
                             0,
@@ -246,7 +256,7 @@ fn vfs_cli() {
         let output = child.wait_with_output().unwrap();
         let ok = !matches!(
             case,
-            "unsupported" | "missing" | "close" | "short" | "timeout"
+            "unsupported" | "page-error" | "missing" | "close" | "short" | "timeout"
         );
         let stdout = String::from_utf8(output.stdout).unwrap();
         let stderr = String::from_utf8(output.stderr).unwrap();
@@ -280,7 +290,11 @@ fn vfs_cli() {
                 "none" => assert_eq!(stdout.trim(), "No volumes"),
                 "unsupported" => assert!(stderr.contains("VFS not supported")),
                 "volumes" => assert_eq!(stdout.trim(), "Volume /SmallCard"),
-                "empty" => assert_eq!(stdout.trim(), "Empty directory"),
+                "empty" | "empty-status" => assert_eq!(stdout.trim(), "Empty directory"),
+                "page-error" => {
+                    assert!(stdout.is_empty());
+                    assert!(stderr.contains("0x290d"));
+                }
                 "root" => assert_eq!(stdout.trim(), "Directory PALM"),
                 "pages" => assert!(
                     stdout

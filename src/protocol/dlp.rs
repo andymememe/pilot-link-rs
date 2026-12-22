@@ -531,7 +531,10 @@ fn directory(request: &mut Request<'_>, handle: [u8; 4]) -> Result<Vec<VfsEntry>
         }
         let arg = [handle, cursor, 0x4108u32.to_be_bytes()].concat();
         let reply = request(DIR_ENUM, &arg)?;
-        let page = one(DIR_ENUM, &reply)?;
+        let page = match one(DIR_ENUM, &reply) {
+            Err(Error::Palm { status: 0x290d, .. }) if cursor == [0; 4] => return Ok(entries),
+            other => other?,
+        };
         if page.len() < 8 || page.len() > 0x4108 {
             return Err(invalid(DIR_ENUM, "invalid directory page size"));
         }
