@@ -2,7 +2,7 @@
 
 ## 最新交接（2026-12-23）
 
-**Phase 06 已完成 06-25。** PilotLinkM1 列卡至 EMPTY 通過。PAGES 需核對清單與封包，再逐次授權取檔及負向案例。
+**Phase 06 已完成 06-26。** m130 PilotLinkM1 已列完 PAGES，下一步逐次確認 ZERO.BIN、SAMPLE.BIN 及負向測試。
 
 ### 已有證據與剩餘工作
 
@@ -22,6 +22,12 @@
 - **操作界線與剩餘工作。** 上次命令已退出，無進行中的測試。所有單次實機授權已用完，掌機、卡片及連線現況待重新確認。任何實機操作前先向使用者確認。三格 Rust 實機均未完成，另待兩平台無卡及主機中斷、Windows T615C、README、最終技術與 Harness 複核、使用者驗收及 PR。
 
 ## Phase 06　發行版重測與交付（2026-12-22）
+
+### 06-26　m130 PilotLinkM1 跨頁實機封包（2026-12-23）
+
+增量前 `e442cfc`，只改本檔。依 06-25 條件另獲單次授權，COM8 → /dev/pts/1，執行 `list --port /dev/pts/1 --max-baud 9600 -D /card1/PALM/PAGES`。target/m7-vfs/m130-linux-ykgwoeml/ 的 exit 為 0，result.log 由 Python 逐行斷言恰為 File F0000.TXT 至 File F1535.TXT 各一次。
+
+**完整列舉 PASS，原游標續頁 FAIL，擴大重讀 PASS。** 依 trace 分方向串接 SLP 資料，解析 PADP 首框。0x51 首次游標 0、請求 0x4108，回 1188 筆及 0x94c0。沿用 0x94c0 得 d1 00 00 04，改從 0 請求 0x8210，回 1536 筆及 ffffffff。這是 m130 在 PilotLinkM1 的直接證據，Windows 未擷取封包。
 
 ### 06-25　m130 PilotLinkM1 列卡及目錄（2026-12-23）
 
