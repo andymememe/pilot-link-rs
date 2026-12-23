@@ -2,7 +2,7 @@
 
 ## 最新交接（2026-12-23）
 
-**Phase 06 已完成 06-26。** m130 PilotLinkM1 已列完 PAGES，下一步逐次確認 ZERO.BIN、SAMPLE.BIN 及負向測試。
+**Phase 06 已完成 06-27。** PilotLinkM1 兩檔完整取回。下一步逐次授權缺目錄、缺檔、無卡、中止、重連及來源複核。
 
 ### 已有證據與剩餘工作
 
@@ -22,6 +22,12 @@
 - **操作界線與剩餘工作。** 上次命令已退出，無進行中的測試。所有單次實機授權已用完，掌機、卡片及連線現況待重新確認。任何實機操作前先向使用者確認。三格 Rust 實機均未完成，另待兩平台無卡及主機中斷、Windows T615C、README、最終技術與 Harness 複核、使用者驗收及 PR。
 
 ## Phase 06　發行版重測與交付（2026-12-22）
+
+### 06-27　m130 PilotLinkM1 完整取檔（2026-12-23）
+
+增量前 `e0f2c81`，只改本檔。沿用 06-25 環境及發行檔，分別取得單次授權。COM8 → /dev/pts/1，執行 `fetch --port /dev/pts/1 --max-baud 9600 -D /card1/PALM --name NAME --output files`，每次新目錄。證據在 target/m7-vfs/m130-linux-w0yv4mz2/（ZERO.BIN）、m130-linux-3ae2m2cc/（SAMPLE.BIN）。
+
+**兩檔 PASS。** 退出皆 0，files 各只有指定檔，無 .incomplete。Python 逐位元組核對 m515-sd-bm78d71y/PALM 來源，0、131073 bytes，SHA-256 均同 06-3。解析 trace 的 0x47 請求與 0xc7 回覆均為 9 次 14400 bytes 及尾段 1473 bytes。
 
 ### 06-26　m130 PilotLinkM1 跨頁實機封包（2026-12-23）
 
