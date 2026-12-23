@@ -2,12 +2,12 @@
 
 ## 最新交接（2026-12-23）
 
-**依使用者指示，Phase 06 暫停於 06-35。SJ30 唯讀預檢已診斷查詢錯誤，但 USB/Generic 名稱差異未解決，未執行 inventory(True)/verify(palm)，也未自動重試。** m130 的 SD 已安全退出。沒有進行中的同步或轉送。所有舊授權已用完；實機、讀卡機、安全退出、傳輸中斷須逐次取得當次確認。
+**依使用者指示，Phase 06 的 SJ30 唯讀預檢於 06-36 PASS；FriendlyName 的 USB/Generic 名稱差異經使用者放行並記錄。尚未安全退出或連接 SJ30。** m130 的 SD 已安全退出。沒有進行中的同步或轉送；實機、讀卡機、安全退出、傳輸中斷須逐次取得當次確認。
 
 ### 下一個 session
 
 1. 先核對 AGENTS.md、status.md、[核准計畫及矩陣](../milestone/m7-vfs.md#驗證計畫)、本檔 06-17 至 06-30 及 Phase 04 的 SJ30 來源與 WinUSB 證據。status.md 與計畫中的舊進度快照早於本次交接，執行進度以本節為準。沿用 `codex/m7-vfs`，交接前 HEAD 與 origin 為 `f0dd8eb`。核對最新 Git 狀態及 06-17 發行檔 SHA-256。保留未追蹤 AGENTS.md、status.md、所有原始證據與鎖檔。
-2. **先確認 SJ30 專用 16 MB Memory Stick 已 LOCK 放入讀卡機，取得一次唯讀預檢授權。** 先前為 USB MS/MS-Pro 磁碟 7、L:、唯讀、16220160 bytes，分割區 16174592，FAT 容量 16154624、可用 15794176。逐次重核實際識別、容量、防寫和磁碟區，差異即停。參照 `target/m7-vfs/sj30-ms-gw0youw7/` 的 baseline.json、verify.json 與 Phase 04 唯讀流程，只取已審閱的 prepare.py 第 1–57 行定義，核對 inventory(True) 和 verify(palm)。不要直接執行整支 prepare.py、重製卡或重用寫入模式。僅讀 1538 個合成檔內容，既有項目只核對中繼資料，不進入系統目錄。另行取得安全退出授權。
+2. **SJ30 唯讀預檢已 PASS（06-36）。** 使用者放行現 `Generic- MS/MS-Pro` 與歷史 `USB MS/MS-Pro` 的名稱差異；disk 7、L:、唯讀、16220160 bytes、分割區 16174592、FAT 容量 16154624、可用 15794176 已核對。只載入 prepare.py 第 1–57 行，inventory(True) 與 verify(palm) 通過，1538 個合成檔與三份 manifest 相符。另行取得安全退出授權。
 3. 確認安全退出後由使用者把同張防寫卡放回 Sony CLIÉ PEG-SJ30／Palm OS 4.1。只測 Windows 原生 WinUSB，預期 054c:0066、82/02 各 64 bytes，不改驅動，不經方案 C。每次列出命令、裝置、連線、卡片和停止條件並取得單次授權。第一條為 `target/release/pilot-link.exe list --port usb: -D /`，開始等待後才通知按一次 HotSync。依實際卡名及拼法逐次完成卡根、PALM、EMPTY、PAGES、兩檔、缺項、重連及來源複核。無卡及中斷的兩平台分工已由 m130 完成。若逾時、裝置不符、未釋放或結果異常，留證停該輪，不自動重試。
 
 ### 已有證據與剩餘工作
@@ -55,6 +55,11 @@
 - 使用 Python 唯讀診斷確認：先前 `Free`／`Health`／`IsReadOnly` 是錯誤的 volume 屬性選擇；正確屬性為 `SizeRemaining`／`HealthStatus`。`Get-Volume -DriveLetter L` 回報 L:、Size 16154624、SizeRemaining 15794176、HealthStatus Healthy、OperationalStatus OK、FAT、SMALLCARD，容量與健康狀態對上歷史預期。Python 的 `GetDiskFreeSpaceW` 簤名錯誤，回報的 `free_bytes=32` 無效。
 - 管道 `Get-Partition -DriveLetter L | Get-Disk` 與直接 disk 查詢回報同一 disk 7 物件：`Generic- MS/MS-Pro`、Model `MS/MS-Pro`、serial `20070818000000003`、IsReadOnly=true、16220160 bytes、Healthy、Online。歷史「USB MS/MS-Pro」標籤仍與現回報名稱不同，身分未完全確認；未執行 inventory(True)/verify(palm)，未自動重試。
 - 證據：`target/m7-vfs/sj30-ms-gw0youw7/precheck-06-35-root-cause.json`。Phase 06 未結案，不送 PR。
+### 06-36　SJ30 唯讀預檢 PASS（2026-12-23）
+
+- 使用者明確放行 FriendlyName 名稱差異並要求繼續；記錄現 `Generic- MS/MS-Pro` 與歷史 `USB MS/MS-Pro` 的差異，不視為身分完全一致。
+- Context Mode Python 只載入 prepare.py 第 1–57 行：inventory(True) 與 baseline.json PASS；verify(palm) 對 source.json、write.json、verify.json PASS。1538 檔內容相符，EMPTY 為空，PAGES 1536 個連號空檔，sample SHA-256 `59143c73fbc669c18bdeb36c7cfa13888c03a2d935b18d939c628692360c16ff`。
+- 未執行 copy/mode dispatch、安全退出或 SJ30 連接。證據：`target/m7-vfs/sj30-ms-gw0youw7/precheck-06-36-pass.json`。Phase 06 未結案，不送 PR。
 
 ### 06-29　PilotLinkM1 主機中止（2026-12-23）
 
