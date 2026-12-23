@@ -1,8 +1,8 @@
 # M7 第二批 VFS 交接與進度
 
-## 最新交接（2026-12-22）
+## 最新交接（2026-12-23）
 
-**Phase 06 進行中，見 06-18。** m130 Windows 已列出全部 1536 筆及取回兩個檔案，缺目錄測試交握逾時，已停止。待確認後重測。兩平台無卡、中斷、重連、來源複核、m130 Linux、SJ30 Windows、Windows T615C、最終審查與驗收尚待完成。
+**Phase 06 進行中，見 06-19。** m130 Windows 已列出全部 1536 筆、取回兩個檔案，缺目錄及缺檔測試均收到 0x2a08。單次授權已用完，無進行中的同步。兩平台無卡、中斷、重連、來源複核、m130 Linux、SJ30 Windows、Windows T615C、最終審查與驗收尚待完成。實機操作前須重新確認。
 
 ## 前次交接（2026-12-22，06-11）
 
@@ -15,6 +15,14 @@
 - **操作界線與剩餘工作。** 上次命令已退出，無進行中的測試。所有單次實機授權已用完，掌機、卡片及連線現況待重新確認。任何實機操作前先向使用者確認。三格 Rust 實機均未完成，另待兩平台無卡及主機中斷、Windows T615C、README、最終技術與 Harness 複核、使用者驗收及 PR。
 
 ## Phase 06　發行版重測與交付（2026-12-22）
+
+### 06-19　m130 Windows 缺目錄及缺檔重測（2026-12-23）
+
+增量前 `codex/m7-vfs` 與 origin 均為 `c8b1692`。只改本檔，保留既有未追蹤 AGENTS.md、status.md。使用者確認同張防寫 SD 掛載，逐次核准。沿用 06-18 證據目錄，核對 06-17 Windows 發行檔 SHA-256 相符及 AX99100 COM8 狀態 OK。各次均為 9600 baud、預設 30 秒。
+
+- **缺目錄 PASS。** 12 月 22 日重新待機後執行一次 `pilot-link list --port COM8 --max-baud 9600 -D /card1/PALM/M7NONE`。m130-missing-path2/ 記錄 VFSFileOpen 0x2a08，退出 1，stdout 空白。
+- **缺檔首次交握逾時。** 12 月 22 日 m130-missing-file/ 在 Serial handshake 退出 1，未送達缺檔請求，該輪停止。保留原始輸出。
+- **缺檔重測 PASS。** 12 月 23 日依使用者新指示只執行一次 `pilot-link fetch --port COM8 --max-baud 9600 -D /card1/PALM --name M7NONE.BIN --output NEW_DIR`。m130-missing-file2/ 記錄完整路徑及 VFSFileOpen 0x2a08，退出 1，stdout 空白。Python 斷言兩次缺項回覆、退出碼及 stdout 符合預期，新的 files/ 僅含 .incomplete 和 M7NONE.BIN，皆為 0 bytes。不可使用此空檔。CLI 只顯示數值碼，依 [Palm OS 4 SDK VFSMgr.h](https://github.com/jichu4n/palm-os-sdk/blob/1fa22066/sdk-4/include/Extensions/ExpansionMgr/VFSMgr.h#L246) 對應 vfsErrFileNotFound。未改產品、未重跑 Cargo。
 
 ### 06-18　m130 Windows 取檔及負向測試（2026-12-22）
 
