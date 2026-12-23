@@ -2,13 +2,13 @@
 
 ## 最新交接（2026-12-23）
 
-**依使用者指示，Phase 06 的 SJ30 唯讀預檢於 06-36 PASS；06-37 安全退出 PASS（No Media、0 bytes、0 分割區）。FriendlyName 的 USB/Generic 名稱差異經使用者放行並記錄。尚未連接 SJ30。** m130 的 SD 已安全退出。沒有進行中的同步或轉送；實機、讀卡機、安全退出、傳輸中斷須逐次取得當次確認。
+**依使用者指示，Phase 06 的 SJ30 唯讀預檢於 06-36 PASS；06-37 安全退出 PASS（No Media、0 bytes、0 分割區）；06-38 SJ30 Windows native WinUSB HotSync 逾時停止。FriendlyName 的 USB/Generic 名稱差異經使用者放行並記錄。SJ30 連接未成功。** m130 的 SD 已安全退出。沒有進行中的同步或轉送；實機、讀卡機、安全退出、傳輸中斷須逐次取得當次確認。
 
 ### 下一個 session
 
 1. 先核對 AGENTS.md、status.md、[核准計畫及矩陣](../milestone/m7-vfs.md#驗證計畫)、本檔 06-17 至 06-30 及 Phase 04 的 SJ30 來源與 WinUSB 證據。status.md 與計畫中的舊進度快照早於本次交接，執行進度以本節為準。沿用 `codex/m7-vfs`，交接前 HEAD 與 origin 為 `f0dd8eb`。核對最新 Git 狀態及 06-17 發行檔 SHA-256。保留未追蹤 AGENTS.md、status.md、所有原始證據與鎖檔。
 2. **SJ30 唯讀預檢已 PASS（06-36），安全退出已 PASS（06-37）。** 使用者放行現 `Generic- MS/MS-Pro` 與歷史 `USB MS/MS-Pro` 的名稱差異；disk 7、L:、唯讀、16220160 bytes、分割區 16174592、FAT 容量 16154624、可用 15794176 已核對。只載入 prepare.py 第 1–57 行，inventory(True) 與 verify(palm) 通過，1538 個合成檔與三份 manifest 相符。06-37 已核准一次安全退出；SJ30 連接仍需另行授權。
-3. 06-37 安全退出後，使用者須重新把同張防寫卡放回 Sony CLIÉ PEG-SJ30／Palm OS 4.1；SJ30 連接仍需另行授權。只測 Windows 原生 WinUSB，預期 054c:0066、82/02 各 64 bytes，不改驅動，不經方案 C。每次列出命令、裝置、連線、卡片和停止條件並取得單次授權。第一條為 `target/release/pilot-link.exe list --port usb: -D /`，開始等待後才通知按一次 HotSync。依實際卡名及拼法逐次完成卡根、PALM、EMPTY、PAGES、兩檔、缺項、重連及來源複核。無卡及中斷的兩平台分工已由 m130 完成。若逾時、裝置不符、未釋放或結果異常，留證停該輪，不自動重試。
+3. 06-38 的第一條 `list` 已執行並 HotSync 逾時，命令退出 1；下一步需另行授權，不自動重試。只測 Windows 原生 WinUSB，預期 054c:0066、82/02 各 64 bytes，不改驅動，不經方案 C。每次列出命令、裝置、連線、卡片和停止條件並取得單次授權。依實際卡名及拼法逐次完成卡根、PALM、EMPTY、PAGES、兩檔、缺項、重連及來源複核。無卡及中斷的兩平台分工已由 m130 完成。若逾時、裝置不符、未釋放或結果異常，留證停該輪，不自動重試。
 
 ### 已有證據與剩餘工作
 
@@ -65,6 +65,12 @@
 - 使用者核准一次安全退出。退出前以 Windows PowerShell 核對 disk 7、L:、IsReadOnly=true、serial `20070818000000003`、16220160 bytes、partition 16174592、FAT 容量 16154624、可用 15794176；現 FriendlyName `Generic- MS/MS-Pro` 與已放行差異一致，無其他差異。
 - 執行一次 `Shell.Application Namespace(17).ParseName('L:').InvokeVerb('Eject')`，exit 0。退出後 disk 7 為 `No Media`、0 bytes、0 partitions；未寫卡、未執行 copy/mode dispatch 或 SJ30 連接，未自動重試。
 - 證據：`target/m7-vfs/sj30-ms-gw0youw7/eject-06-37.json`。Phase 06 未結案，不送 PR；下一步需使用者重新插入同張防寫卡並另行授權 SJ30 連接。
+
+### 06-38　SJ30 Windows native WinUSB HotSync 逾時（2026-12-24）
+
+- 使用者授權 SJ30 連接並確認同張防寫卡已重新插入。執行唯一的 `target/release/pilot-link.exe list --port usb: -D /`；stdout 為空，stderr 為 `Waiting for USB HotSync; connect one handheld and press HotSync` 及 `USB HotSync setup: timed out waiting for HotSync`，命令退出 1。
+- 未取得 054c:0066、82/02 或 HotSync 交握證據；依逾時即停，不自動重試，未執行 copy/mode dispatch、Phase 06 驗收或 PR。
+- 證據：`target/m7-vfs/sj30-ms-gw0youw7/connect-06-38/connect-06-38-timeout.json` 及原始 `list.out`、`list.err`、`exit`。Phase 06 未結案；下一步需另行授權。
 
 ### 06-29　PilotLinkM1 主機中止（2026-12-23）
 
