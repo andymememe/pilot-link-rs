@@ -2,7 +2,7 @@
 
 ## 最新交接（2026-12-23）
 
-**依使用者指示，Phase 06 暫停於 06-34。SJ30 唯讀預檢的身分複核異常停止，未執行 inventory(True)/verify(palm)，也未自動重試。** m130 的 SD 已安全退出。沒有進行中的同步或轉送。所有舊授權已用完；實機、讀卡機、安全退出、傳輸中斷須逐次取得當次確認。
+**依使用者指示，Phase 06 暫停於 06-35。SJ30 唯讀預檢已診斷查詢錯誤，但 USB/Generic 名稱差異未解決，未執行 inventory(True)/verify(palm)，也未自動重試。** m130 的 SD 已安全退出。沒有進行中的同步或轉送。所有舊授權已用完；實機、讀卡機、安全退出、傳輸中斷須逐次取得當次確認。
 
 ### 下一個 session
 
@@ -50,6 +50,11 @@
 
 - 使用者要求試 `Get-Partition -DriveLetter L | Get-Disk`。回報 disk 7、`Generic- M...`、serial number `20070818000000003`、HealthStatus `Healthy`、OperationalStatus `Online`、Total Size `15.47 MB`、Partition Style `MBR`。名稱仍與先前 USB MS/MS-Pro 不符，且先前 volume 查詢的 Free/Health/IsReadOnly 為 null，可用空間 15794176 仍未重核。依差異即停，未執行 inventory(True)/verify(palm)，未自動重試。
 - 證據：`target/m7-vfs/sj30-ms-gw0youw7/precheck-06-34-pipeline.json`。Phase 06 未結案，不送 PR。
+### 06-35　SJ30 查詢根因診斷（2026-12-23）
+
+- 使用 Python 唯讀診斷確認：先前 `Free`／`Health`／`IsReadOnly` 是錯誤的 volume 屬性選擇；正確屬性為 `SizeRemaining`／`HealthStatus`。`Get-Volume -DriveLetter L` 回報 L:、Size 16154624、SizeRemaining 15794176、HealthStatus Healthy、OperationalStatus OK、FAT、SMALLCARD，容量與健康狀態對上歷史預期。Python 的 `GetDiskFreeSpaceW` 簤名錯誤，回報的 `free_bytes=32` 無效。
+- 管道 `Get-Partition -DriveLetter L | Get-Disk` 與直接 disk 查詢回報同一 disk 7 物件：`Generic- MS/MS-Pro`、Model `MS/MS-Pro`、serial `20070818000000003`、IsReadOnly=true、16220160 bytes、Healthy、Online。歷史「USB MS/MS-Pro」標籤仍與現回報名稱不同，身分未完全確認；未執行 inventory(True)/verify(palm)，未自動重試。
+- 證據：`target/m7-vfs/sj30-ms-gw0youw7/precheck-06-35-root-cause.json`。Phase 06 未結案，不送 PR。
 
 ### 06-29　PilotLinkM1 主機中止（2026-12-23）
 
