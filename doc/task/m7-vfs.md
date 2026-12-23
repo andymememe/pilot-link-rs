@@ -2,7 +2,7 @@
 
 ## 最新交接（2026-12-23）
 
-**Phase 06 已完成 06-27。** PilotLinkM1 兩檔完整取回。下一步逐次授權缺目錄、缺檔、無卡、中止、重連及來源複核。
+**Phase 06 已完成 06-28。** PilotLinkM1 待實機主機中止、重連及來源複核，逐次授權。
 
 ### 已有證據與剩餘工作
 
@@ -22,6 +22,14 @@
 - **操作界線與剩餘工作。** 上次命令已退出，無進行中的測試。所有單次實機授權已用完，掌機、卡片及連線現況待重新確認。任何實機操作前先向使用者確認。三格 Rust 實機均未完成，另待兩平台無卡及主機中斷、Windows T615C、README、最終技術與 Harness 複核、使用者驗收及 PR。
 
 ## Phase 06　發行版重測與交付（2026-12-22）
+
+### 06-28　PilotLinkM1 缺項、無卡及中斷預演（2026-12-23）
+
+增量前 `ccd2a8d`，只改本檔。沿用 06-25 條件，實機各次逐次授權，COM8 → /dev/pts/1，9600 baud。下列實機證據目錄前綴 target/m7-vfs/m130-linux-。
+
+- **缺目錄及缺檔 PASS。** `list -D /card1/PALM/M7NONE`（lupiyw__）和 `fetch -D /card1/PALM --name M7NONE.BIN --output files`（3vhawwrl）各退出 1、stdout 空、err 為完整路徑和 VFSFileOpen 0x2a08。後者僅 .incomplete 和 M7NONE.BIN，均 0 bytes。輸出衝突沿用 06-18。
+- **無卡重測 PASS。** `list -D /` 首輪 wavp0a8z 退出 0，Volume /card1，當即停止。trace 之 0x55、0x56、0x57 回覆與有卡 rn5hpkwe 相同，ID 0x000a。使用者補充未退出 SD，首輪無卡條件未成立。確認完全取出並重新授權後，5yywpw17 相同命令回 d5 00 29 0d，退出 0，No volumes。
+- **合成中止 PASS。** 獨立授權，沿用 06-21 合成端，PilotLinkM1 本機 127.0.0.1，Popen.terminate() 送 SIGTERM。target/m7-vfs/linux-stop-lab-bp54pnw6/，hit 65536、exit -15，殘檔符合來源前綴且保留 .incomplete。
 
 ### 06-27　m130 PilotLinkM1 完整取檔（2026-12-23）
 
