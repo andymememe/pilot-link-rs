@@ -88,7 +88,13 @@ pilot-link fetch --port COM13 -D /M7CARD/PALM --name sample.bin --output ./m7-co
 
 ### Phase 06　重測與交付
 
-**執行進度（2026-12-23）。** 兩平台建置、測試及本機輸出衝突通過。m130 Windows 已通過卡片預檢、目錄及兩檔取回、缺目錄與缺檔。下一步先取得無卡測試授權，再分別確認主機中斷、重連及來源複核。m130 Linux、SJ30 Windows 實機仍待驗。模擬器 5／6 格通過，Windows T615C 代理啟動受阻。T615C 擴大重讀成功與原游標續頁失敗分開記錄，m130 未取得逐頁封包。最終技術複核及使用者驗收尚未完成。
+**執行進度與交接（2026-12-24）。** Phase 06 仍未驗收，不送 PR。本次依 [進度紀錄](../task/m7-vfs.md) 統整最新證據：
+- **m130 雙平台已完成：** Windows 與 PilotLinkM1 的 PAGES 各列出 1536 筆，兩種檔案逐位元組相符；主機中止命中 14400 bytes，使用者手動取消後重連成功，來源未變。自動復原未驗證；Windows 只有清單證據，不推定封包行為。
+- **既有技術檢查：** 06-17 兩平台各 66 項測試、20 個 release CLI 情境及建置 PASS；06-18 本機輸出衝突 PASS。
+- **SJ30：** 06-36 唯讀預檢 PASS，1538 個合成檔與三份 manifest 相符；FriendlyName 的 `Generic- MS/MS-Pro` 與歷史 `USB MS/MS-Pro` 差異經使用者放行並記錄，不視為身分完全一致。06-37 一次安全退出 PASS，退出後 `No Media`、0 bytes、0 分割區。06-38 執行 `target/release/pilot-link.exe list --port usb: -D /`，stdout 空、stderr 含 HotSync 等待及逾時，退出 1；未取得 054c:0066、82/02 或交握證據，已停止且不自動重試。證據見 `target/m7-vfs/sj30-ms-gw0youw7/precheck-06-36-pass.json`、`eject-06-37.json` 及 `connect-06-38/connect-06-38-timeout.json`。
+- **模擬器：** 5／6 格通過；Windows T615C 代理啟動為 `blocked by policy`，仍 UNVERIFIED。
+- **剩餘工作：** SJ30 實機列舉、取檔、負向及來源複核、README、完整矩陣、最終技術與 harness-validator 複核、使用者驗收及 PR 均未完成。
+- **下一 session：** 先核對 Git、AGENTS.md、status.md、核准計畫及發行檔 SHA-256；保留未追蹤檔、原始證據與鎖檔。任何讀卡機、裝置、安全退出或中斷操作須重新取得單次授權，不自動重試。SJ30 須確認同張防寫卡已重新插入，並另行授權；預期 054c:0066、82/02 各 64 bytes，逾時、身分不符、未釋放或結果異常即留證停輪。
 
 **目標與範圍。** 以兩平台的 Rust 發行版證明使用者能安全瀏覽、取回檔案並在失敗後重新連線。沿用 `codex/m7-vfs`，規劃起點 `304a351853a7de77851efeb5895e497a0b995965`。本次只改 `doc/milestone/m7-vfs.md`，保留既有未追蹤的 `AGENTS.md`、`status.md`。執行期提請核准修改 `doc/task/m7-vfs.md`、`README.md`。不修改程式、驅動或系統配置，不製卡、不重跑原版基準。若需修正程式、改變測試條件或擴大路徑，先提交重現證據及影響，待核准後再處理。
 
@@ -125,4 +131,4 @@ pilot-link fetch --port COM13 -D /M7CARD/PALM --name sample.bin --output ./m7-co
 
 **模擬器回歸。** Windows、Linux 均保留 CloudpilotEmu 2.3.0 的 Sony T615C／4.1 NetSync 合成卡列舉、取檔與重連，以及 HandEra 330／3.5.2 Serial 的 VFS 拒絕處理。保留 Palm OS Simulator Tungsten T／5.0 NetLib 的既有 RAM 回歸。沿用首批平台環境，記錄模擬器版本、機型、OS、平台及結果。Treo 650 與 S320 的探索紀錄保留，暫停替代機排查。回歸結果獨立記錄，不抵實機格數。
 
-**成果判定。** 三格實機的 Rust 驗證目前均為 `UNVERIFIED`。逐格記錄命令、退出碼、清單差異、摘要、重連及證據位置。全部必要格、模擬器回歸及技術檢查通過後才可宣告完整技術驗證。驗收與 PR 仍依 Phase 06 辦理。
+**成果判定。** 原驗收條件維持：三格實機、六格模擬器及技術檢查全部通過後才可宣告完整技術驗證。目前 m130 雙平台已有 PASS 證據，SJ30 Windows 實機仍 `UNVERIFIED`。逐格記錄命令、退出碼、清單差異、摘要、重連及證據位置。模擬器 5／6 格通過，Windows T615C 代理 `blocked by policy`。驗收與 PR 仍依 Phase 06 辦理。
