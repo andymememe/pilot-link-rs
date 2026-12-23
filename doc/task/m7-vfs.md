@@ -2,7 +2,7 @@
 
 ## 最新交接（2026-12-23）
 
-**Phase 06 已完成 06-24。** Windows 來源複核及 PilotLinkM1 同步前預檢 PASS，SD 已安全退出。下一步確認同張防寫卡已回 m130，經 AX99100 COM8 轉送至 PilotLinkM1 PTY，逐次授權 Rust 測試。
+**Phase 06 已完成 06-25。** PilotLinkM1 列卡至 EMPTY 通過。PAGES 需核對清單與封包，再逐次授權取檔及負向案例。
 
 ### 已有證據與剩餘工作
 
@@ -22,6 +22,12 @@
 - **操作界線與剩餘工作。** 上次命令已退出，無進行中的測試。所有單次實機授權已用完，掌機、卡片及連線現況待重新確認。任何實機操作前先向使用者確認。三格 Rust 實機均未完成，另待兩平台無卡及主機中斷、Windows T615C、README、最終技術與 Harness 複核、使用者驗收及 PR。
 
 ## Phase 06　發行版重測與交付（2026-12-22）
+
+### 06-25　m130 PilotLinkM1 列卡及目錄（2026-12-23）
+
+增量前 `e8ec379`，只改本檔。使用者確認 m130／4.1.2、同張防寫 SD 已掛載、Direct Serial，每次另行授權。AX99100 COM8 經 target/m3-com-relay.py 原樣轉送至 Debian WSL2 PilotLinkM1。以記憶體副本沿用 m130-serial-jjs8ig01/baseline.py 的 PTY 及轉送迴圈，改用 06-17 SHA-256 相符的 /tmp/pilot-link-m7-target/release/pilot-link。每次獨立建立 PTY，實際均為 /dev/pts/1。預設請求期限 30 秒。證據在 target/m7-vfs/m130-linux- 下列各後綴目錄，含 trace、result.log、err、exit。
+
+**PASS。** `list --port /dev/pts/1 --max-baud 9600 -D PATH` 分別為 /（rn5hpkwe）、/card1（qau60ovf）、/card1/PALM（1l19n0vy）、/card1/PALM/EMPTY（px_ixb64）。全部退出 0，Python 逐行與 Windows vol、root、palm、empty-fixed 相符。唯一 /card1，卡根三目錄，PALM 四目錄兩檔，EMPTY 顯示 Empty directory。
 
 ### 06-24　Windows 來源複核、PilotLinkM1 預檢（2026-12-23）
 
