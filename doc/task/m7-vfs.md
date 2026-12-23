@@ -2,7 +2,7 @@
 
 ## 最新交接（2026-12-23）
 
-**依使用者指示，Phase 06 暫停於 06-31。SJ30 唯讀預檢的身分複核異常停止，未執行 inventory(True)/verify(palm)，也未自動重試。** m130 的 SD 已安全退出。沒有進行中的同步或轉送。所有舊授權已用完；實機、讀卡機、安全退出、傳輸中斷須逐次取得當次確認。
+**依使用者指示，Phase 06 暫停於 06-32。SJ30 唯讀預檢的身分複核異常停止，未執行 inventory(True)/verify(palm)，也未自動重試。** m130 的 SD 已安全退出。沒有進行中的同步或轉送。所有舊授權已用完；實機、讀卡機、安全退出、傳輸中斷須逐次取得當次確認。
 
 ### 下一個 session
 
@@ -38,6 +38,10 @@
 
 - 使用者核准一次唯讀預檢。先執行唯讀 `Get-Disk -Number 7`、`Get-Partition -DiskNumber 7`、`Get-Volume -FilePath 'L:\'`。回報 disk 7、`Generic- MS/MS-Pro`、IsReadOnly=True、16220160 bytes；partition 16174592、L:、FAT、volumeSize 16154624。先前識別為 USB MS/MS-Pro，現名稱不符；Health、Free、IsReadOnly 未回傳，可用空間 15794176 無法重核。依「差異即停」停止，未執行 prepare.py 第 1–57 行的 inventory(True)/verify(palm)，未執行 copy 或模式分派，未重試。
 - 證據：`target/m7-vfs/sj30-ms-gw0youw7/precheck-06-31-anomaly.json`。原 baseline.json、verify.json、prepare.py、lock 與未追蹤 AGENTS.md/status.md 均保留。Phase 06 未結案，不送 PR。
+### 06-32　SJ30 修正預檢無輸出（2026-12-23）
+
+- 使用者核准一次修正的唯讀身分複核。改用 PowerShell 7 `pwsh -NoProfile -Command -` 並以 here-doc 執行 `Get-Disk`、`Get-Partition`、`Get-Volume` 嚴格比對；工具回報 no output、exit code 0。未取得身分、容量或防寫證據，未執行 prepare.py 第 1–57 行的 inventory(True)/verify(palm)，未自動重試。
+- 根因未確認；依系統性排查，不猜測修補。證據：`target/m7-vfs/sj30-ms-gw0youw7/precheck-06-32-no-output.json`。原證據、lock 與未追蹤 AGENTS.md/status.md 保留。Phase 06 未結案，不送 PR。
 
 ### 06-29　PilotLinkM1 主機中止（2026-12-23）
 
