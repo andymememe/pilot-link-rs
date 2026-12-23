@@ -2,13 +2,13 @@
 
 ## 最新交接（2026-12-23）
 
-**依使用者指示，Phase 06 的 SJ30 唯讀預檢於 06-36 PASS；FriendlyName 的 USB/Generic 名稱差異經使用者放行並記錄。尚未安全退出或連接 SJ30。** m130 的 SD 已安全退出。沒有進行中的同步或轉送；實機、讀卡機、安全退出、傳輸中斷須逐次取得當次確認。
+**依使用者指示，Phase 06 的 SJ30 唯讀預檢於 06-36 PASS；06-37 安全退出 PASS（No Media、0 bytes、0 分割區）。FriendlyName 的 USB/Generic 名稱差異經使用者放行並記錄。尚未連接 SJ30。** m130 的 SD 已安全退出。沒有進行中的同步或轉送；實機、讀卡機、安全退出、傳輸中斷須逐次取得當次確認。
 
 ### 下一個 session
 
 1. 先核對 AGENTS.md、status.md、[核准計畫及矩陣](../milestone/m7-vfs.md#驗證計畫)、本檔 06-17 至 06-30 及 Phase 04 的 SJ30 來源與 WinUSB 證據。status.md 與計畫中的舊進度快照早於本次交接，執行進度以本節為準。沿用 `codex/m7-vfs`，交接前 HEAD 與 origin 為 `f0dd8eb`。核對最新 Git 狀態及 06-17 發行檔 SHA-256。保留未追蹤 AGENTS.md、status.md、所有原始證據與鎖檔。
-2. **SJ30 唯讀預檢已 PASS（06-36）。** 使用者放行現 `Generic- MS/MS-Pro` 與歷史 `USB MS/MS-Pro` 的名稱差異；disk 7、L:、唯讀、16220160 bytes、分割區 16174592、FAT 容量 16154624、可用 15794176 已核對。只載入 prepare.py 第 1–57 行，inventory(True) 與 verify(palm) 通過，1538 個合成檔與三份 manifest 相符。另行取得安全退出授權。
-3. 確認安全退出後由使用者把同張防寫卡放回 Sony CLIÉ PEG-SJ30／Palm OS 4.1。只測 Windows 原生 WinUSB，預期 054c:0066、82/02 各 64 bytes，不改驅動，不經方案 C。每次列出命令、裝置、連線、卡片和停止條件並取得單次授權。第一條為 `target/release/pilot-link.exe list --port usb: -D /`，開始等待後才通知按一次 HotSync。依實際卡名及拼法逐次完成卡根、PALM、EMPTY、PAGES、兩檔、缺項、重連及來源複核。無卡及中斷的兩平台分工已由 m130 完成。若逾時、裝置不符、未釋放或結果異常，留證停該輪，不自動重試。
+2. **SJ30 唯讀預檢已 PASS（06-36），安全退出已 PASS（06-37）。** 使用者放行現 `Generic- MS/MS-Pro` 與歷史 `USB MS/MS-Pro` 的名稱差異；disk 7、L:、唯讀、16220160 bytes、分割區 16174592、FAT 容量 16154624、可用 15794176 已核對。只載入 prepare.py 第 1–57 行，inventory(True) 與 verify(palm) 通過，1538 個合成檔與三份 manifest 相符。06-37 已核准一次安全退出；SJ30 連接仍需另行授權。
+3. 06-37 安全退出後，使用者須重新把同張防寫卡放回 Sony CLIÉ PEG-SJ30／Palm OS 4.1；SJ30 連接仍需另行授權。只測 Windows 原生 WinUSB，預期 054c:0066、82/02 各 64 bytes，不改驅動，不經方案 C。每次列出命令、裝置、連線、卡片和停止條件並取得單次授權。第一條為 `target/release/pilot-link.exe list --port usb: -D /`，開始等待後才通知按一次 HotSync。依實際卡名及拼法逐次完成卡根、PALM、EMPTY、PAGES、兩檔、缺項、重連及來源複核。無卡及中斷的兩平台分工已由 m130 完成。若逾時、裝置不符、未釋放或結果異常，留證停該輪，不自動重試。
 
 ### 已有證據與剩餘工作
 
@@ -60,6 +60,11 @@
 - 使用者明確放行 FriendlyName 名稱差異並要求繼續；記錄現 `Generic- MS/MS-Pro` 與歷史 `USB MS/MS-Pro` 的差異，不視為身分完全一致。
 - Context Mode Python 只載入 prepare.py 第 1–57 行：inventory(True) 與 baseline.json PASS；verify(palm) 對 source.json、write.json、verify.json PASS。1538 檔內容相符，EMPTY 為空，PAGES 1536 個連號空檔，sample SHA-256 `59143c73fbc669c18bdeb36c7cfa13888c03a2d935b18d939c628692360c16ff`。
 - 未執行 copy/mode dispatch、安全退出或 SJ30 連接。證據：`target/m7-vfs/sj30-ms-gw0youw7/precheck-06-36-pass.json`。Phase 06 未結案，不送 PR。
+### 06-37　SJ30 Windows 安全退出 PASS（2026-12-23）
+
+- 使用者核准一次安全退出。退出前以 Windows PowerShell 核對 disk 7、L:、IsReadOnly=true、serial `20070818000000003`、16220160 bytes、partition 16174592、FAT 容量 16154624、可用 15794176；現 FriendlyName `Generic- MS/MS-Pro` 與已放行差異一致，無其他差異。
+- 執行一次 `Shell.Application Namespace(17).ParseName('L:').InvokeVerb('Eject')`，exit 0。退出後 disk 7 為 `No Media`、0 bytes、0 partitions；未寫卡、未執行 copy/mode dispatch 或 SJ30 連接，未自動重試。
+- 證據：`target/m7-vfs/sj30-ms-gw0youw7/eject-06-37.json`。Phase 06 未結案，不送 PR；下一步需使用者重新插入同張防寫卡並另行授權 SJ30 連接。
 
 ### 06-29　PilotLinkM1 主機中止（2026-12-23）
 
