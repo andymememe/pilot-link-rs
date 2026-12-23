@@ -2,7 +2,9 @@
 
 ## 最新交接（2026-12-23）
 
-**Phase 06 已完成 06-21，Windows 中止預演 PASS。** 下一步為 m130 Windows 實機中止、重連、來源複核及安全退出。每次操作逐次確認，跨 session 不沿用授權。
+**Phase 06 暫停於 06-22。** m130 Windows 無卡、主機中止已通過。使用者尚未確認 Palm 結束同步或恢復待機，未授權重連。同步中不要拔卡、斷電。所有單次授權已用完。
+
+確認同步已結束、Direct Serial 待機、同張防寫 SD card1 掛載、AX99100 COM8 及 06-17 發行檔後，另取單次授權執行 `pilot-link.exe list --port COM8 --max-baud 9600 -D /card1/PALM`，開始等待才通知按一次 HotSync。核對清單與退出碼，異常即停。之後另行逐次確認讀卡機唯讀複核來源及安全退出，再依計畫做 PilotLinkM1 與 SJ30。
 
 ### 已有證據與剩餘工作
 
@@ -22,6 +24,12 @@
 - **操作界線與剩餘工作。** 上次命令已退出，無進行中的測試。所有單次實機授權已用完，掌機、卡片及連線現況待重新確認。任何實機操作前先向使用者確認。三格 Rust 實機均未完成，另待兩平台無卡及主機中斷、Windows T615C、README、最終技術與 Harness 複核、使用者驗收及 PR。
 
 ## Phase 06　發行版重測與交付（2026-12-22）
+
+### 06-22　m130 Windows 主機中止（2026-12-23）
+
+增量前 `e4aa0d4`，只改本檔，保留既有未追蹤 AGENTS.md、status.md。使用者確認 Palm m130／4.1.2 Direct Serial 待機、同張防寫 SD card1，另行授權單次取檔與中止。核對 AX99100 COM8 狀態 OK、HotSync Manager 已退出、06-17 Windows SHA-256 相符。執行一次 `pilot-link.exe fetch --port COM8 --max-baud 9600 -D /card1/PALM --name SAMPLE.BIN --output NEW_DIR`，預設 30 秒，沿用 06-21 監看與停止方法。
+
+**中止 PASS。** target/m7-vfs/m130-win-stop-lebol8sb/ 留存 out、err、exit、hit、files/。主機於 14400 bytes 終止本次 CLI，退出 1。殘檔 14400 bytes，SHA-256 `b8eaefe0cfdb56bfb68dc5dbdc87efcd0af33ff6b2de6bc0f48783735f5d5e76`，逐位元組符合 06-18 已核對完整摘要的 SAMPLE.BIN 前綴，.incomplete 為 0 bytes。殘檔不可當成完整取檔。主機程序已退出。使用者表示仍在同步或尚未就緒，要求暫停。未再開埠，未操作讀卡機。**復原 UNVERIFIED。**
 
 ### 06-21　Windows 主機中止預演（2026-12-23）
 
