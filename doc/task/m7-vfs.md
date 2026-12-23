@@ -2,13 +2,7 @@
 
 ## 最新交接（2026-12-23）
 
-**M7 第二批 VFS 停在 Phase 06 的 06-19。下一步是 m130 Windows 無卡測試，尚未授權。** 使用者已核准接續 Phase 06，實機、讀卡機及中斷測試仍逐次確認。所有先前單次授權已用完，無進行中的同步。裝置、卡片、連線及埠號現況須重新確認。
-
-### 下個 session 的起點
-
-1. 先讀[核准計畫與矩陣](../milestone/m7-vfs.md#驗證計畫)及本檔 06-17 至 06-19。交接前 `codex/m7-vfs` 與 origin 均為 `698440a`，產品修正及 README 在 `f65449e`。本次僅更新本檔、里程碑文件及本機 status.md。AGENTS.md、status.md 原為未追蹤檔，保留本機狀態。重新核對 Git 與 06-17 兩平台發行檔 SHA-256，保留既有證據及鎖檔。
-2. **先請使用者確認。** m130／4.1.2 上次為 AX99100 COM8，9600 baud。確認上次同步已結束，請使用者在同步前取出 SD、確認空槽與 Direct Serial 待機，再取得單次授權。核對後執行 `target/release/pilot-link.exe list --port COM8 --max-baud 9600 -D /`，開始等待時通知按一次 HotSync。預期退出 0 且顯示 No volumes。若逾時、裝置不符、未釋放或有非預期結果，停止並保留證據，不自動重試。
-3. **另行確認中斷及復原。** 同步結束後由使用者重新放回同張防寫 SD 並確認掛載。先確認主機端中止方法，再另取授權，使用全新目錄取回 SAMPLE.BIN。只在已寫入且小於 131073 bytes 時由主機中止，記錄非零退出、殘檔前綴和 .incomplete。未命中傳輸期間記為 UNVERIFIED。同步中不拔卡、不斷電。再另行確認重連列 PALM、讀卡機唯讀複核來源及安全退出。
+**Phase 06 已完成 06-20，m130 Windows 無卡 PASS。** 接著確認同張防寫 SD 掛載及主機中止方法，另取單次授權後測試 SAMPLE.BIN 中斷，之後逐次確認重連、來源複核與安全退出。先前實機授權已用完。詳見下方 06-20、06-19 及核准計畫。
 
 ### 已有證據與剩餘工作
 
@@ -28,6 +22,13 @@
 - **操作界線與剩餘工作。** 上次命令已退出，無進行中的測試。所有單次實機授權已用完，掌機、卡片及連線現況待重新確認。任何實機操作前先向使用者確認。三格 Rust 實機均未完成，另待兩平台無卡及主機中斷、Windows T615C、README、最終技術與 Harness 複核、使用者驗收及 PR。
 
 ## Phase 06　發行版重測與交付（2026-12-22）
+
+### 06-20　m130 Windows 無卡（2026-12-23）
+
+增量前 HEAD 與 origin 同為 `0835418`，只改 doc/task/m7-vfs.md。保留未追蹤 AGENTS.md、status.md。兩平台發行檔 SHA-256 與 06-17 相符，沿用該次建置與測試。使用者確認 m130／4.1.2 空槽、Direct Serial，逐次授權。AX99100 COM8 狀態 OK。兩次均為 `pilot-link.exe list --port COM8 --max-baud 9600 -D /`，預設 30 秒。證據在 target/m7-vfs/ 各目錄的 out、err、exit。
+
+- 首次 m130-win-nocard-ox6866e0 退出 1，Serial handshake 存取被拒，未通知按鍵即停止。主機有 Hotsync.exe，未直接證實占用。
+- **無卡 PASS。** 使用者退出 HotSync Manager 並重新授權後確認程序已退出。m130-win-nocard-d_miaxn9 退出 0，Python 斷言 stdout 去除行尾後為 No volumes。未改設定或產品。
 
 ### 06-19　m130 Windows 缺目錄及缺檔重測（2026-12-23）
 
