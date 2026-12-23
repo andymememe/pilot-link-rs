@@ -2,7 +2,7 @@
 
 ## 最新交接（2026-12-23）
 
-**Phase 06 已完成 06-23。** m130 Windows 手動取消後重連 PASS。下一步逐次確認讀卡機唯讀複核及安全退出，再做 PilotLinkM1、SJ30。不得沿用先前授權。
+**Phase 06 已完成 06-24。** Windows 來源複核及 PilotLinkM1 同步前預檢 PASS，SD 已安全退出。下一步確認同張防寫卡已回 m130，經 AX99100 COM8 轉送至 PilotLinkM1 PTY，逐次授權 Rust 測試。
 
 ### 已有證據與剩餘工作
 
@@ -22,6 +22,13 @@
 - **操作界線與剩餘工作。** 上次命令已退出，無進行中的測試。所有單次實機授權已用完，掌機、卡片及連線現況待重新確認。任何實機操作前先向使用者確認。三格 Rust 實機均未完成，另待兩平台無卡及主機中斷、Windows T615C、README、最終技術與 Harness 複核、使用者驗收及 PR。
 
 ## Phase 06　發行版重測與交付（2026-12-22）
+
+### 06-24　Windows 來源複核、PilotLinkM1 預檢（2026-12-23）
+
+增量前 `bf9d93a`，只改本檔。使用者確認同步結束、同張 SD LOCK，逐次授權兩次唯讀檢查及一次安全退出。均以 Get-Disk、Get-Partition、Get-Volume 核對磁碟 6、SD/MMC、K:、唯讀、分割區、容量、可用量及識別同 06-4。Python 核對讀取前後序號、tree.json 清單、既有 programs 檔路徑摘要與中繼資料，不讀其內容，不進入系統目錄。1538 個合成檔大小、SHA-256 及逐位元組內容均符合 06-4 與 m515-sd-bm78d71y/PALM。證據在 target/m7-vfs/。
+
+- **Windows 來源複核 PASS。** m130-win-after-ap3twt91/ 的 check.txt、files.json。JSON 與原清單只差 LF／CRLF，統一換行後逐位元組相同。Windows 使用者流程完成，跨頁僅驗輸出，實機游標仍 UNVERIFIED。
+- **PilotLinkM1 同步前預檢 PASS。** 卡未移動，另行重讀。m130-linux-before-bsuz96z6/ 的 files.json 與 06-4 原清單逐位元組相同。核對後 Shell Eject 一次，eject.json 為 No Media、0 bytes、0 分割區、Ready=false，安全退出 PASS。
 
 ### 06-23　m130 Windows 中止後重連（2026-12-23）
 
