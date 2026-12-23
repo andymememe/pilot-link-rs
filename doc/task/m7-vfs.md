@@ -2,14 +2,18 @@
 
 ## 最新交接（2026-12-23）
 
-**Phase 06 已完成 06-29。** PilotLinkM1 中止已命中，待確認 Palm 已結束同步，再逐次確認重連、來源複核及安全退出。
+**依使用者指示，Phase 06 暫停於 06-30。m130 兩平台使用者流程均已跑完，下一步為 SJ30 Windows 同步前唯讀預檢，尚未授權。** m130 的 SD 已安全退出。沒有進行中的同步或轉送。使用者表示 SJ30 尚未就緒，未查詢或操作其讀卡機、卡片或實機。所有舊授權已用完。實機、讀卡機、安全退出、傳輸中斷須逐次取得當次確認。
+
+### 下一個 session
+
+1. 先核對 AGENTS.md、status.md、[核准計畫及矩陣](../milestone/m7-vfs.md#驗證計畫)、本檔 06-17 至 06-30 及 Phase 04 的 SJ30 來源與 WinUSB 證據。status.md 與計畫中的舊進度快照早於本次交接，執行進度以本節為準。沿用 `codex/m7-vfs`，交接前 HEAD 與 origin 為 `f0dd8eb`。核對最新 Git 狀態及 06-17 發行檔 SHA-256。保留未追蹤 AGENTS.md、status.md、所有原始證據與鎖檔。
+2. **先確認 SJ30 專用 16 MB Memory Stick 已 LOCK 放入讀卡機，取得一次唯讀預檢授權。** 先前為 USB MS/MS-Pro 磁碟 7、L:、唯讀、16220160 bytes，分割區 16174592，FAT 容量 16154624、可用 15794176。逐次重核實際識別、容量、防寫和磁碟區，差異即停。參照 `target/m7-vfs/sj30-ms-gw0youw7/` 的 baseline.json、verify.json 與 Phase 04 唯讀流程，只取已審閱的 prepare.py 第 1–57 行定義，核對 inventory(True) 和 verify(palm)。不要直接執行整支 prepare.py、重製卡或重用寫入模式。僅讀 1538 個合成檔內容，既有項目只核對中繼資料，不進入系統目錄。另行取得安全退出授權。
+3. 確認安全退出後由使用者把同張防寫卡放回 Sony CLIÉ PEG-SJ30／Palm OS 4.1。只測 Windows 原生 WinUSB，預期 054c:0066、82/02 各 64 bytes，不改驅動，不經方案 C。每次列出命令、裝置、連線、卡片和停止條件並取得單次授權。第一條為 `target/release/pilot-link.exe list --port usb: -D /`，開始等待後才通知按一次 HotSync。依實際卡名及拼法逐次完成卡根、PALM、EMPTY、PAGES、兩檔、缺項、重連及來源複核。無卡及中斷的兩平台分工已由 m130 完成。若逾時、裝置不符、未釋放或結果異常，留證停該輪，不自動重試。
 
 ### 已有證據與剩餘工作
 
-- m130 Windows 已完成同步前來源預檢、列卡、卡根、PALM、EMPTY、PAGES 全部 1536 筆及兩檔逐位元組比對。缺目錄與缺檔皆回 0x2a08，缺檔保留 .incomplete。勿將先前交握逾時當作最新結果。證據在 `target/m7-vfs/p06-3q0cw_f9/retry-yMOXM1Mw/`，見 m130-pages2、m130-missing-path2、m130-missing-file2。來源比對沿用 06-4 及 06-17。
-- 兩平台各 66 項測試及 20 個 release CLI 情境通過。T615C 原游標遭拒後擴大重讀取得完整清單。m130 僅核對輸出，未取得游標紀錄，不推定同因。保留原跨頁驗收條件。兩平台本機輸出衝突已驗，實機矩陣依計畫逐格核對。
-- m130 PilotLinkM1 經 Windows COM 原樣轉送至 PTY，含無卡與主機中斷。SJ30／4.1 僅 Windows 原生 WinUSB，使用專用防寫 16 MB Memory Stick。兩格 Rust 實機流程均待驗。Phase 04 原版基準不抵 Rust 實測。模擬器 5／6 格通過，Windows T615C 代理啟動遭自動審核拒絕，仍為 UNVERIFIED。
-- 每個可驗證增量更新本檔並提交、推送。待補完整矩陣、README 最終實測範圍、技術及 Harness 完工複核。使用者驗收後才送 PR 並追蹤 Ubuntu CI。本次文件交接未執行實機或變更驗收條件。
+- **m130／4.1.2。** Windows 見 06-4、06-17 至 06-24，PilotLinkM1 見 06-24 至 06-30。兩平台 PAGES 均完整列出 1536 筆，兩檔逐位元組相符。兩次主機中止均命中 14400 bytes，使用者手動取消 Palm 同步後重連成功，來源未變。未驗證自動復原。Linux 封包證實原游標被拒、擴大重讀成功，Windows 只有清單證據，勿推定其封包。保留原驗收條件。
+- **未完成。** 06-17 兩平台各 66 項測試、20 個 release CLI 情境及建置，06-18 本機輸出衝突均 PASS。模擬器 5／6 通過，Windows T615C 代理啟動遭自動審核拒絕（blocked by policy），仍為 UNVERIFIED。不得以其他平台、原版或實機替代。SJ30 完成後補 README、完整矩陣、技術及 harness-validator 完工複核。每個可驗證增量更新本檔、提交並推送。若需改程式、擴大路徑或改測試條件，先提證據待核准。尚未驗收，不送 PR。
 
 ## 前次交接（2026-12-22，06-11）
 
@@ -22,6 +26,14 @@
 - **操作界線與剩餘工作。** 上次命令已退出，無進行中的測試。所有單次實機授權已用完，掌機、卡片及連線現況待重新確認。任何實機操作前先向使用者確認。三格 Rust 實機均未完成，另待兩平台無卡及主機中斷、Windows T615C、README、最終技術與 Harness 複核、使用者驗收及 PR。
 
 ## Phase 06　發行版重測與交付（2026-12-22）
+
+### 06-30　PilotLinkM1 重連、來源複核與交接（2026-12-23）
+
+增量前 `f0dd8eb92ece385bf9ef38d8a3982efb872cd1c8`，本增量只改 README.md 和 doc/task/m7-vfs.md，保留未追蹤 AGENTS.md、status.md。使用者逐次確認，證據相對 target/m7-vfs/。
+
+- **重連 PASS。** 使用者手動取消 Palm 同步並回到待機，m130／4.1.2、同張防寫 SD，沿用 06-25 發行檔及 COM8 → /dev/pts/1。執行 `list --port /dev/pts/1 --max-baud 9600 -D /card1/PALM`，m130-linux-htx4y_nw/ 退出 0，result.log 與 06-25 的 m130-linux-1l19n0vy/ 六筆逐位元組一致。
+- **來源複核與安全退出 PASS。** 同步結束後按 06-24 流程核對磁碟 6、K:、識別、防寫、容量、目錄及既有中繼資料。m130-linux-after-mkvqedt_/ 的 check.txt 及 files.json 記錄 1538 個合成檔與來源逐位元組相同，清單與 m130-linux-before-bsuz96z6/ 完全一致。另獲授權核對識別後執行一次 Shell Eject，eject.json 為 No Media、0 bytes、0 分割區、Ready=false。
+- README 已補 m130 雙平台實測、PTY 前提、中止後處置及游標限制。git diff --check PASS。未改產品，沿用 06-17 建置測試。依使用者要求交接並暫停，未開始 SJ30 預檢。
 
 ### 06-29　PilotLinkM1 主機中止（2026-12-23）
 

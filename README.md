@@ -33,9 +33,13 @@ pilot-link list --port COM8 --max-baud 9600 -D /card1/PALM
 
 Use an absolute ASCII path and a unique volume label. An unlabeled volume appears as `card` followed by its slot number. Supply a single safe filename and a new, private output directory. A successful fetch exits 0 and removes `.incomplete`. After a failure, treat any marked directory as partial, let the device return to HotSync, and retry with a new directory. A missing card prints `No volumes`. An empty directory prints `Empty directory`.
 
-On Windows GNU, the m130 (Palm OS 4.1.2) listed the card, its root, PALM and EMPTY. On Debian WSL2, the emulated Sony T615C (4.1) used `--port net:127.0.0.1` with a loopback proxy and `/M7CARD`. It copied both test files and reconnected. The emulated HandEra 330 (3.5.2) reported unsupported VFS on both platforms. See the [M7 verification record](doc/task/m7-vfs.md) for current hardware coverage and limitations.
+The m130 (Palm OS 4.1.2) listed all 1,536 entries in PAGES and copied both files on Windows GNU and Debian WSL2 (PilotLinkM1). Both copies matched the original 0-byte and 131,073-byte files. For WSL2, a Windows relay forwarded the physical COM port at 9600 baud to a raw Linux PTY. Replace `COM8` with the PTY path assigned for that session, such as `/dev/pts/1`.
 
-The original pilot-link 0.12.5 can truncate directory listings or crash on these test cases. On the T615C, Palm OS can read one entry ahead and reject its own continuation cursor. If a continuation returns DLP error `0x0004`, the Rust client retries from the start with a larger buffer, checking previously listed names and types in order. It stops on a changed prefix, lack of progress or another rejected continuation at the 65,526-byte limit. Large directories can still fail. An error never indicates a complete listing.
+Both platforms reported an empty slot and rejected missing paths. Stopping the host during a transfer left a partial file and `.incomplete`. Keep the card inserted and the device powered until HotSync ends. On both platforms we cancelled the session on the Palm, reconnected and listed PALM again. The SD card's directory inventory and all 1,538 test files matched the pre-sync checks.
+
+On Debian WSL2, the emulated Sony T615C (4.1) used `--port net:127.0.0.1` with a loopback proxy and `/M7CARD`. It copied both test files and reconnected. The emulated HandEra 330 (3.5.2) reported unsupported VFS on both platforms. See the [M7 verification record](doc/task/m7-vfs.md) for current hardware coverage and limitations.
+
+The original pilot-link 0.12.5 can truncate directory listings or crash on these test cases. On the T615C, Palm OS can read one entry ahead and reject its own continuation cursor. The m130 also rejected a continuation during the WSL2 test. If a continuation returns DLP error `0x0004`, the Rust client retries from the start with a larger buffer, checking previously listed names and types in order. It stops on a changed prefix, lack of progress or another rejected continuation at the 65,526-byte limit. Large directories can still fail. An error never indicates a complete listing.
 
 ## Read RAM databases over native USB
 
