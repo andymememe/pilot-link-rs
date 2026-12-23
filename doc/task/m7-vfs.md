@@ -2,7 +2,7 @@
 
 ## 最新交接（2026-12-23）
 
-**依使用者指示，Phase 06 暫停於 06-30。m130 兩平台使用者流程均已跑完，下一步為 SJ30 Windows 同步前唯讀預檢，尚未授權。** m130 的 SD 已安全退出。沒有進行中的同步或轉送。使用者表示 SJ30 尚未就緒，未查詢或操作其讀卡機、卡片或實機。所有舊授權已用完。實機、讀卡機、安全退出、傳輸中斷須逐次取得當次確認。
+**依使用者指示，Phase 06 暫停於 06-31。SJ30 唯讀預檢的身分複核異常停止，未執行 inventory(True)/verify(palm)，也未自動重試。** m130 的 SD 已安全退出。沒有進行中的同步或轉送。所有舊授權已用完；實機、讀卡機、安全退出、傳輸中斷須逐次取得當次確認。
 
 ### 下一個 session
 
@@ -34,6 +34,10 @@
 - **重連 PASS。** 使用者手動取消 Palm 同步並回到待機，m130／4.1.2、同張防寫 SD，沿用 06-25 發行檔及 COM8 → /dev/pts/1。執行 `list --port /dev/pts/1 --max-baud 9600 -D /card1/PALM`，m130-linux-htx4y_nw/ 退出 0，result.log 與 06-25 的 m130-linux-1l19n0vy/ 六筆逐位元組一致。
 - **來源複核與安全退出 PASS。** 同步結束後按 06-24 流程核對磁碟 6、K:、識別、防寫、容量、目錄及既有中繼資料。m130-linux-after-mkvqedt_/ 的 check.txt 及 files.json 記錄 1538 個合成檔與來源逐位元組相同，清單與 m130-linux-before-bsuz96z6/ 完全一致。另獲授權核對識別後執行一次 Shell Eject，eject.json 為 No Media、0 bytes、0 分割區、Ready=false。
 - README 已補 m130 雙平台實測、PTY 前提、中止後處置及游標限制。git diff --check PASS。未改產品，沿用 06-17 建置測試。依使用者要求交接並暫停，未開始 SJ30 預檢。
+### 06-31　SJ30 預檢身分複核異常（2026-12-23）
+
+- 使用者核准一次唯讀預檢。先執行唯讀 `Get-Disk -Number 7`、`Get-Partition -DiskNumber 7`、`Get-Volume -FilePath 'L:\'`。回報 disk 7、`Generic- MS/MS-Pro`、IsReadOnly=True、16220160 bytes；partition 16174592、L:、FAT、volumeSize 16154624。先前識別為 USB MS/MS-Pro，現名稱不符；Health、Free、IsReadOnly 未回傳，可用空間 15794176 無法重核。依「差異即停」停止，未執行 prepare.py 第 1–57 行的 inventory(True)/verify(palm)，未執行 copy 或模式分派，未重試。
+- 證據：`target/m7-vfs/sj30-ms-gw0youw7/precheck-06-31-anomaly.json`。原 baseline.json、verify.json、prepare.py、lock 與未追蹤 AGENTS.md/status.md 均保留。Phase 06 未結案，不送 PR。
 
 ### 06-29　PilotLinkM1 主機中止（2026-12-23）
 
