@@ -39,7 +39,22 @@ The m130 (Palm OS 4.1.2) listed all 1,536 entries in PAGES and copied both files
 
 Both platforms reported an empty slot and rejected missing paths. Stopping the host during a transfer left a partial file and `.incomplete`. Keep the card inserted and the device powered until HotSync ends. On both platforms we cancelled the session on the Palm, reconnected and listed PALM again. The SD card's directory inventory and all 1,538 test files matched the pre-sync checks.
 
-On Debian WSL2, the emulated Sony T615C (4.1) used `--port net:127.0.0.1` with a loopback proxy and `/M7CARD`. It copied both test files and reconnected. The emulated HandEra 330 (3.5.2) reported unsupported VFS on both platforms. See the [M7 verification record](doc/task/m7-vfs.md) for current hardware coverage and limitations.
+On Windows GNU, the Sony CLIÉ PEG-SJ30 (Palm OS 4.1) used native WinUSB with a write-protected 16 MB Memory Stick. During HotSync, check that USB device `054c:0066` uses WinUSB on the port you are using. In our test, another port on the same hub used a legacy driver and the CLI timed out. Start each command first, then press HotSync once when prompted. Substitute the names returned by your device.
+
+```sh
+pilot-link list --port usb: -D /
+pilot-link list --port usb: -D /SmallCard
+pilot-link list --port usb: -D /SmallCard/PALM
+pilot-link list --port usb: -D /SmallCard/PALM/EMPTY
+pilot-link list --port usb: -D /SmallCard/PALM/PAGES
+pilot-link fetch --port usb: -D /SmallCard/PALM --name ZERO.BIN --output ./sj30-zero
+pilot-link fetch --port usb: -D /SmallCard/PALM --name SAMPLE.BIN --output ./sj30-sample
+pilot-link list --port usb: -D /SmallCard/PALM
+```
+
+The SJ30 listed all 1,536 entries, returned both files byte for byte and reproduced the seven-entry PALM listing after missing-path errors. The card matched the pre-sync checks. A failed fetch can leave a zero-byte file alongside `.incomplete`. Check the exit status and marker even when you expect an empty file.
+
+On Debian WSL2, the emulated Sony T615C (4.1) used `--port net:127.0.0.1` with a loopback proxy and `/M7CARD`. It copied both test files and reconnected. The Windows T615C regression remains unverified because the loopback proxy could not start. The emulated HandEra 330 (3.5.2) reported unsupported VFS on both platforms. See the [M7 verification record](doc/task/m7-vfs.md) for current hardware coverage and limitations.
 
 The original pilot-link 0.12.5 can truncate directory listings or crash on these test cases. On the T615C, Palm OS can read one entry ahead and reject its own continuation cursor. The m130 also rejected a continuation during the WSL2 test. If a continuation returns DLP error `0x0004`, the Rust client retries from the start with a larger buffer, checking previously listed names and types in order. It stops on a changed prefix, lack of progress or another rejected continuation at the 65,526-byte limit. Large directories can still fail. An error never indicates a complete listing.
 

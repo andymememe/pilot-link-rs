@@ -1,6 +1,29 @@
 # M7 第二批 VFS 交接與進度
 
-## 最新交接（2026-12-26，06-53）
+## 最新交接（2026-12-26，06-54）
+
+Phase 06 進行中。三格實機流程 PASS，模擬器 5/6。Windows T615C 尚缺獲准的代理啟動方式。無同步或代理執行中，讀卡機已安全退出。未達完整技術驗證，未驗收，不送 PR。
+
+### 06-54　Windows T615C 阻礙及 Phase 06 矩陣
+
+組前 f48f09d，更新 README.md 及本檔。保留未追蹤 status.md。核對 Windows 官方 cloudpilot-server 2.3.0 壓縮檔 SHA-256 與 tools/palm-os/README.md 一致，執行檔與包內相符。在本次工作階段核對 06-17 限制能否正常啟動。自動審核在 PowerShell 執行前拒絕整組啟動命令（blocked by policy），其中代理參數為 `cloudpilot-server.exe serve --bind 127.0.0.1 --force-bind 127.0.0.1 --port 8670 --insecure --trusted-origins http://127.0.0.1:8108`。無程序退出碼，未建立 win-06-54，未啟動同步。未重試。待有獲准的啟動方式，再依 06-9、06-17 以 sony.img 新副本完成七次獨立連線及服務退出核對。
+
+| 組合 | Windows GNU | Debian 13.8 WSL2 PilotLinkM1 |
+|---|---|---|
+| m130 4.1.2，RS-232，SD | PASS 06-4、06-17 至 24 | PASS 06-24 至 30 |
+| SJ30 4.1，WinUSB，Memory Stick | PASS 06-36 至 53，含換回原埠後的列舉、取檔、重連及來源複核 | 已核准移除 |
+| 無卡、主機中止、手動取消後重連 | PASS m130 06-20 至 23 | PASS m130 06-28 至 30 |
+| 缺項、已有輸出拒寫 | PASS 06-18、19、49、50 | PASS 06-18、28 |
+| CloudpilotEmu 2.3.0 HandEra 330 3.5.2 Serial 拒絕 VFS | PASS 06-2 | PASS 06-2 |
+| CloudpilotEmu 2.3.0 T615C 4.1 NetSync | UNVERIFIED 06-3、17、54 | PASS 06-9、17 |
+| Palm OS Simulator Tungsten T 5.0 NetLib RAM | PASS 06-2 | PASS 06-2 |
+| 受測發行版建置、66 項測試、20 個 release CLI 情境 | PASS 06-17 | PASS 06-17 |
+
+**驗收條件對照。** 1. 實機名稱、類型、空目錄與跨頁完整性相符。Windows 僅有清單，游標及重讀細節未驗證，勿套用 Linux 封包。2. 三格兩檔比對、重連與來源複核通過，原版例外依核准計畫。3. 兩平台失敗案例及 README 重跑方式已涵蓋，未驗證自動復原。Windows T615C 仍是必要獨立格。
+
+**階段複核仍受阻。** git diff --check 通過。本次自 c91df79 僅改 README.md、doc/task/m7-vfs.md。harness-validator retrospective 以 c6e422b 為基準，核准清單為這兩檔與 06-9、17 的 src/protocol/dlp.rs、tests/vfs.rs。嚴格檢查退出 1，11 項 OUTSIDE_APPROVAL。逐檔對照 23ff279 至 c91df79，九項為另行整合的 T1 與 CI（.github/workflows/rust.yml、AGENTS.md、Cargo.toml、doc/milestone/t1-test-tools.md、doc/task/t1-test-tools.md、tools/README.md、tools/palm-os/check_trace.py、tools/test.py、tools/test_tools.py）。另有既存未追蹤 status.md 與 0835418、23ff279 更新的 doc/milestone/m7-vfs.md。未放寬清單。保留逐次授權、依執行個體單查 PnP 與來源前後比對。後續需釐清分支合併及既存檔的審查範圍，補 Windows T615C 後再做完工審查。見 target/m7-vfs/p06-3q0cw_f9/review-06-54/。
+
+## 前次交接（2026-12-26，06-53）
 
 三格實機流程已完成。SJ30 已結束同步，Memory Stick 已安全退出。Windows T615C 回歸、README、矩陣與完工複核待完成。未驗收，不送 PR。
 
