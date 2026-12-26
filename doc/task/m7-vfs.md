@@ -1,6 +1,32 @@
 # M7 第二批 VFS 交接與進度
 
-## 最新交接（2026-12-26，06-55）
+## 最新交接（2026-12-26，06-56）
+
+Phase 06 的實機 3/3、模擬器 6/6 結果沿用 06-55。11 個路徑均已查明來源，完工審查仍受阻。未驗收，不送 PR。
+
+### 06-56　Harness 範圍及授權核對
+
+組前 `a757c89`，本組只更新本檔。保留原基準 `c6e422b` 及核准的 README.md、doc/task/m7-vfs.md、src/protocol/dlp.rs、tests/vfs.rs。後兩檔核准見 06-9、06-17。以 `git diff --no-renames` 核對端點、逐筆第一親本及兩次合併的第二親本樹。14 個追蹤路徑加 1 個未追蹤路徑，扣除 4 個核准路徑，與 06-55 的 11 項 OUTSIDE_APPROVAL 完全相符。以下時間均為 UTC+8。
+
+| 路徑 | 來源與授權判定 |
+|---|---|
+| AGENTS.md | 12/25 18:14 要求精簡，12/26 19:12 要求加入測試指引，隨 T1 納管。 |
+| Cargo.toml | 12/26 19:24 單獨核准 Win32_System_Com 及雙平台重驗，差異限該旗標。 |
+| doc/milestone/t1-test-tools.md | 12/26 19:06 要求獨立規劃，19:14 核准 T1。 |
+| doc/task/t1-test-tools.md | T1 核准的實作與驗證紀錄。 |
+| tools/README.md | T1 測試指南，另有 19:12 文件指示。 |
+| tools/palm-os/check_trace.py | T1 離線串列 trace 檢查。 |
+| tools/test.py | T1 測試入口。 |
+| tools/test_tools.py | T1 工具回歸。 |
+| .github/workflows/rust.yml | 12/26 19:32 明確核准 `0076bec` 擴充 PR 觸發分支。19:38 要求更新 checkout，`689513e` 僅升級 v2 至 v7。兩筆 CI 通過後依指示分別合併。 |
+| doc/milestone/m7-vfs.md | `0835418` 有 12/23 08:56 明確指定 milestone 的交接要求。`23ff279` 更新進度、下一步與成果判定文字，三格實機、六格模擬器及技術要求未降低。未找到後一次指定該檔的當次授權，保留 UNVERIFIED。 |
+| status.md | 06-1 已記載未追蹤。12/23、12/25、12/26 均有更新指示。無期初內容摘要，無法逐段核對完整歷史，僅記本次摘要，不認定內容未變。 |
+
+前八項均由 `47507b1` 引入，見 [T1 紀錄](t1-test-tools.md)。12/26 19:30 驗收，19:31 要求 CI 通過後合併 [PR #21](https://github.com/andymememe/pilot-link-rs/pull/21)，19:40 要求合併 [PR #22](https://github.com/andymememe/pilot-link-rs/pull/22)。[CI #21](https://github.com/andymememe/pilot-link-rs/actions/runs/51941646943)、[CI #22](https://github.com/andymememe/pilot-link-rs/actions/runs/51942372266) 的受測提交符合各分支尖端。合併 `a5aeb9e`、`c91df79` 的樹各與其第二親本完全一致。另查共同路徑 README.md，T1 僅新增測試指南入口兩行，其他變更來自 M7 的 `f65449e`、`8b27483`、`3a4c40b`、`a757c89`。
+
+本機證據在 target/m7-vfs/p06-3q0cw_f9/scope-06-56/。attribution.json 記錄比對版本、路徑及物件，approval-excerpts.json 保留相關使用者指示摘錄。核對結果不替代原檢查。原兩筆完成聲明分屬 Phase 04、05。後續需釐清交接授權及既存檔證據，獨立審議 Validator 改善方案。不得以改基準、加白名單或既有階段聲明通過 Phase 06。
+
+## 前次交接（2026-12-26，06-55）
 
 Phase 06 三格實機及六格模擬器均已通過。Windows T615C 已補齊，服務已退出。06-54 的歷史阻礙保留，矩陣更新至本輪。Harness 範圍問題待處理，未驗收，不送 PR。
 
