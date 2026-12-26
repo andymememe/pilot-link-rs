@@ -1,6 +1,8 @@
 # pilot-link-rs
 A HotSync toolset for Palm OS PDA written with Rust.
 
+For local regression tests and agent handoff, see the [testing guide](tools/README.md).
+
 ## List RAM databases over Direct Serial
 
 Connect the handheld's serial cradle or cable and free the port if another HotSync manager is using it. Run the command with the actual serial port name:
