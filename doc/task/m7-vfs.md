@@ -1,6 +1,18 @@
 # M7 第二批 VFS 交接與進度
 
-## 最新交接（2026-12-26，06-46）
+## 最新交接（2026-12-26，06-53）
+
+三格實機流程已完成。SJ30 已結束同步，Memory Stick 已安全退出。Windows T615C 回歸、README、矩陣與完工複核待完成。未驗收，不送 PR。
+
+### 06-47 至 06-53　SJ30 取檔、拒絕、重連與來源複核 PASS
+
+組前 7cb1ecf，僅更新本檔，保留 status.md。各輪逐次授權，環境、執行檔與證據根目錄同 06-42。06-47 至 51 見各 connect-06-N/ 的 list.out、list.err、exit、times、pnp-1.txt。每次 Windows 原生 WinUSB 獨立連線後均已釋放。
+
+- 06-47、48 各執行 target/release/pilot-link.exe fetch --port usb: -D /SmallCard/PALM --name NAME --output NEW_DIR，依序 ZERO.BIN、SAMPLE.BIN，輸出到該輪新建的 files/。均退出 0，無 .incomplete。與 m515-sd-bm78d71y/PALM 合成來源逐位元組相符，0、131073 bytes，SHA-256 分別為 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855、59143c73fbc669c18bdeb36c7cfa13888c03a2d935b18d939c628692360c16ff。
+- 06-49 list --port usb: -D /SmallCard/PALM/M7NONE、06-50 同上 fetch 取 M7NONE.BIN，均退出 1，回報完整路徑與 VFSFileOpen 0x2a08。後者保留 .incomplete、M7NONE.BIN，均為 0 bytes。輸出衝突沿用 06-18。06-51 重連執行 06-44 命令退出 0，七筆輸出逐位元組一致。
+- 06-52 原 USB 讀卡機 disk 7、L:，沿用已核准名稱差異。Get-Disk、Get-Partition、Get-Volume 身分、容量及唯讀相符。Python 僅載入 prepare.py 前 57 行，inventory(True) 與 verify(palm) 通過。baseline、source、write、verify 相符，原有中繼資料與 1538 個合成檔未變。06-53 重核後單次 Shell.Application 對 L: 執行 Eject，Get-Disk 確認 No Media、0 bytes、0 分割區。兩次均退出 0，見 post-06-52/、eject-06-53/。
+
+## 前次交接（2026-12-26，06-46）
 
 SJ30 Windows 已列卡及列完四個目錄，已釋放。下一步逐次取得確認取回 ZERO.BIN、SAMPLE.BIN，再測缺項、重連及來源複核。Windows T615C、最終複核及驗收仍待完成。依新版 AGENTS.md 按組提交。
 
