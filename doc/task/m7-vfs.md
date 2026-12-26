@@ -1,6 +1,21 @@
 # M7 第二批 VFS 交接與進度
 
-## 最新交接（2026-12-26，06-54）
+## 最新交接（2026-12-26，06-55）
+
+Phase 06 三格實機及六格模擬器均已通過。Windows T615C 已補齊，服務已退出。06-54 的歷史阻礙保留，矩陣更新至本輪。Harness 範圍問題待處理，未驗收，不送 PR。
+
+### 06-55　Windows T615C 七次獨立 NetSync PASS
+
+組前 3a4c40b，僅改 README.md、本檔。status.md 既存未追蹤。Windows GNU、CloudpilotEmu 2.3.0、Edge、Sony CLIÉ T615C／Palm OS 4.1。使用者手動執行 06-54 相同代理命令。Get-NetTCPConnection、Get-CimInstance 及 Get-FileHash 確認代理 PID 28728、執行檔符合官方包、僅監聽 127.0.0.1:8670、外連限回環、來源限 http://127.0.0.1:8108。8108、14238 原先空閒。沿用 06-17 Windows 發行檔，SHA-256 相符。
+
+- 本機證據在 target/m7-vfs/p06-3q0cw_f9/win-06-55/。p04/sony.img 新副本與來源摘要一致。用 tools/palm-os/serve.py 及 win615-g9pegex4/prepare.cjs 啟動隔離環境。見 hashes.json、proxy.json、page.log、sony.log、net.png。代理由使用者在前景管理，未取得代理自身的標準輸出。
+- 各輪 `pilot-link.exe list -D PATH --port net:127.0.0.1 --timeout-secs 15` 或 `pilot-link.exe fetch -D /M7CARD/PALM --name NAME --output NAME-out --port net:127.0.0.1 --timeout-secs 15`。依序為 /、/M7CARD、/M7CARD/PALM、其下 EMPTY、zero.bin、sample.bin、重連列 PALM。七個不同的回環來源埠，各退出 0。見 vol、root、palm、empty、zero.bin、sample.bin、again 各自 .command、.log、.err、.exit。
+- 七份輸出逐行符合 06-17 回歸基準。唯一磁碟區 M7CARD，卡根 File M7CARD 及 Directory PALM。PALM 依序為 EMPTY、PAGES、SAMPLE.BIN、ZERO.BIN、Launcher，重連清單逐位元組相同。EMPTY 顯示 Empty directory。兩個全新輸出目錄各只有目標檔，無 .incomplete。與合成來源和 06-17 取回檔逐位元組相同，0、131073 bytes，SHA-256 分別為 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855、59143c73fbc669c18bdeb36c7cfa13888c03a2d935b18d939c628692360c16ff。
+- 控制程式正常退出，網頁服務結束。使用者停止代理後，確認三個 PID 均不存在，8108、8670、14238 均無監聽。見 pids、shutdown.json。保留手動啟動及測前核對方式，先前自動審核的拒絕原因仍未確定。
+
+- git diff --check 通過。依 06-54 原基準及核准清單重跑 harness-validator retrospective，退出 1，11 項 OUTSIDE_APPROVAL 與前次逐項相同，無新增項目。見 win-06-55/validator.json。完工關卡仍受阻。
+
+## 前次交接（2026-12-26，06-54）
 
 Phase 06 進行中。三格實機流程 PASS，模擬器 5/6。Windows T615C 尚缺獲准的代理啟動方式。無同步或代理執行中，讀卡機已安全退出。未達完整技術驗證，未驗收，不送 PR。
 
@@ -15,7 +30,7 @@ Phase 06 進行中。三格實機流程 PASS，模擬器 5/6。Windows T615C 尚
 | 無卡、主機中止、手動取消後重連 | PASS m130 06-20 至 23 | PASS m130 06-28 至 30 |
 | 缺項、已有輸出拒寫 | PASS 06-18、19、49、50 | PASS 06-18、28 |
 | CloudpilotEmu 2.3.0 HandEra 330 3.5.2 Serial 拒絕 VFS | PASS 06-2 | PASS 06-2 |
-| CloudpilotEmu 2.3.0 T615C 4.1 NetSync | UNVERIFIED 06-3、17、54 | PASS 06-9、17 |
+| CloudpilotEmu 2.3.0 T615C 4.1 NetSync | PASS 06-55 | PASS 06-9、17 |
 | Palm OS Simulator Tungsten T 5.0 NetLib RAM | PASS 06-2 | PASS 06-2 |
 | 受測發行版建置、66 項測試、20 個 release CLI 情境 | PASS 06-17 | PASS 06-17 |
 
