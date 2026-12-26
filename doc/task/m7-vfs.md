@@ -1,6 +1,18 @@
 # M7 第二批 VFS 交接與進度
 
-## 最新交接（2026-12-23）
+## 最新交接（2026-12-26，06-46）
+
+SJ30 Windows 已列卡及列完四個目錄，已釋放。下一步逐次取得確認取回 ZERO.BIN、SAMPLE.BIN，再測缺項、重連及來源複核。Windows T615C、最終複核及驗收仍待完成。依新版 AGENTS.md 按組提交。
+
+### 06-39 至 06-46　SJ30 Windows 原生 WinUSB 列舉
+
+組前 c91df79，僅更新本檔，保留未追蹤 status.md。沿用 06-17 Windows GNU 發行檔，SHA-256 相符。T1 加入 Windows COM 功能旗標，src、tests 未變。Windows 執行 python tools/test.py run vfs --json 退出 0（target/test-tools/vfs-40fl8ici）。以下證據相對 target/m7-vfs/sj30-ms-gw0youw7/。各輪獨立授權，Sony CLIÉ PEG-SJ30／4.1，同張防寫 16 MB Memory Stick（06-36 FAT 16154624 bytes）。未改驅動。
+
+- 06-38 離線核對（offline-06-38/）只見 CLI 結束後兩筆移除事件，未能確定當時到達時間或逾時原因。06-39 用同一列卡命令退出 1，逾時停止。等待約 15 秒時 054c:0066 到達，2 號埠綁定 AceecaUSBDx64，非 WinUSB。06-40 批次查詢重複回傳 1 號埠，未確認 2 號埠。06-41 單獨查得 2 號埠已移除。見 connect-06-39/、release-06-40/、release-06-41/ 的 PnP 紀錄。
+- 06-42 改回同一 Hub 的 1 號埠，約 15 秒到達。06-42 至 46 各執行 target/release/pilot-link.exe list --port usb: -D PATH，預設 30 秒。依序為 /、/SmallCard、/SmallCard/PALM、其下 EMPTY、PAGES。各退出 0，Get-PnpDeviceProperty 確認 054c:0066、WINUSB 及釋放。依發行版 Visor 檢查及成功列卡可推知 82/02 各 64 bytes、帶標頭 NET，無獨立封包。見 connect-06-42/ 至 connect-06-46/。
+- 列舉 PASS。唯一卡 SmallCard，卡根四項與 Phase 04 4B 相符。PALM 的 volInfo.txt、Launcher、PROGRAMS、EMPTY、PAGES、SAMPLE.BIN、ZERO.BIN 名稱和類型符合 5B。EMPTY 顯示 Empty directory。PAGES 逐行比對 File F0000.TXT 至 F1535.TXT 順序相符，各一次。游標、終頁值及是否擴大重讀 UNVERIFIED。
+
+## 前次交接（2026-12-23）
 
 **依使用者指示，Phase 06 的 SJ30 唯讀預檢於 06-36 PASS；06-37 安全退出 PASS（No Media、0 bytes、0 分割區）；06-38 SJ30 Windows native WinUSB HotSync 逾時停止。FriendlyName 的 USB/Generic 名稱差異經使用者放行並記錄。SJ30 連接未成功。** m130 的 SD 已安全退出。沒有進行中的同步或轉送；實機、讀卡機、安全退出、傳輸中斷須逐次取得當次確認。
 
