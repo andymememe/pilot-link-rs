@@ -1,8 +1,20 @@
 # M7 第二批 VFS 交接與進度
 
-## 最新交接（2026-12-27，06-65）
+## 最新交接（2026-12-27，06-67）
 
-Phase 06 三項補測與兩張卡的測後唯讀核對通過獨立複核。沿用 06-55 的實機 3/3、模擬器 6/6、雙平台負向案例及建置證據。逐次確認缺口與 Harness 審議仍待處理，整體 UNVERIFIED，未驗收，不開 PR。
+Phase 06 技術工作已完工。新 HEAD 的最終 Harness 審議（C）待執行，尚未驗收，不開 PR。下方較早的交接保留當時判定。
+
+### Phase 06　06-67 技術完工與偏差處置
+
+Status: Complete
+
+Verification: `cargo test` PASS，`cargo build --verbose` PASS，`cargo build --release --bin pilot-link` PASS，`cargo test --release --test vfs -- --nocapture` PASS。沿用 06-17 Windows GNU、Debian 13.8 WSL2 PilotLinkM1 各 66 項測試及建置。實機 3/3、模擬器 6/6、雙平台負向案例見 06-55。06-57 至 06-65 補齊 Windows 游標、成功輪分段與尾段、SJ30 原生 USB 及 NET 交握、雙卡各 1538 檔來源比對及獨立技術複核。驗收條件與證據路徑見 06-64 及各輪紀錄。保留首次 SJ30 異常原因、當輪系統移除事件及自動復原的驗證限制。
+
+**A、B 核准。** 2026-12-27 10:21 臺北時間，使用者接受 06-60 至 06-63 的技術結果與剩餘風險，並核准本次完工紀錄、簽章提交與推送。四次操作未逐次取得新確認的偏差永久保留，不追溯補正、不重做、不列入 Harness 歷史例外。後續每次設備操作、退出或重試均須重新取得單次確認。核准前 HEAD `5a05026`，僅既有未追蹤 status.md，本組僅修改本檔。
+
+**06-66 審議結果及更正。** 沿用 `c6e422b` 及 06-56 原四條路徑。獨立 reviewer 核對至 `5a05026` 的 52 個提交、78 筆變更全部 MATCH（54 筆本階段、24 筆外部）。OMP 原始訊息 `35c3b7ed` 於 12/24 00:18 已要求交接並更新 milestone，早於 `23ff279` 於 04:34 提交。更正先前僅有事後追認的判斷，無須例外。status.md 期初存在已證實，期初內容及歷史修改仍 UNVERIFIED。唯一 MISSING_BASELINE_EVIDENCE 決定限原受審摘要。
+
+原始 strict 11 項 OUTSIDE_APPROVAL，指定階段另有 PHASE_NOT_COMPLETE。舊 HEAD 歸屬及例外審議後僅缺本階段完工聲明，結果 BLOCKED。外部證據目錄 `H3/review-5a05026-nbkb29h8/` 保留四份結果及獨立摘要來源。新提交改變 HEAD，須另行授權 C，重新獨立核對、固定兩份摘要並重驗。不得將歷史例外處置視為 strict PASS 或使用者驗收。
 
 ### 06-57 至 06-59　Windows GNU 協定補測
 
