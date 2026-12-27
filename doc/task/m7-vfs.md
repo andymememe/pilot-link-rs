@@ -1,6 +1,43 @@
 # M7 第二批 VFS 交接與進度
 
-## 最新交接（2026-12-26，06-56）
+## 最新交接（2026-12-27，06-65）
+
+Phase 06 三項補測與兩張卡的測後唯讀核對通過獨立複核。沿用 06-55 的實機 3/3、模擬器 6/6、雙平台負向案例及建置證據。逐次確認缺口與 Harness 審議仍待處理，整體 UNVERIFIED，未驗收，不開 PR。
+
+### 06-57 至 06-59　Windows GNU 協定補測
+
+組前 `codex/m7-vfs`、`e9bc33d`，僅既有未追蹤 status.md。本組受版控變更限本檔。以下目錄相對 `target/m7-vfs/p06-3q0cw_f9/`。原基準、核准路徑與驗收條件維持 06-56。使用者核准隔離副本內 dlp.rs、usb.rs、net.rs 的診斷變更，通過等價性驗證後採認 release 診斷版與應用層 WinUSB／NET 直接觀測。正式版及工作樹原始碼未改，未安裝擷取驅動。
+
+- `offline-06-dot4f5xl/` 的 baseline.json、三份 diff、checks.jsonl、comparison.json。Windows GNU 七項 Cargo 檢查通過，含完整 66 項測試、SJ30 與 PADP replay、release VFS。正式版與診斷版各 20 個合成 CLI 情境，stdout、退出碼、輸出檔、失敗標記及主機送出的 228 個 NET 框相同。診斷版 `src-copy/target/release/pilot-link.exe` SHA-256 `f604a1e0266adfde67d5b113737df422bfc0d0ea754593ba06731e55dad68bf5`。未注入 stderr 寫入故障。
+- **06-57** Palm m130／4.1.2，防寫 SD，AX99100 COM8，預設 30 秒。兩次預檢腳本異常均未開埠。執行 `pilot-link.exe list --port COM8 --max-baud 9600 -D /card1/PALM/PAGES`，首次交握逾時退出 1，見 `m130-pages-06-57-b327fcf0bb/`。人工取消回待機，另獲授權後同命令退出 0，18 筆事件，見 `m130-pages-06-57-retry-e7a87bd355/`。
+- **06-58** 同機同卡，`pilot-link.exe fetch --port COM8 --max-baud 9600 -D /card1/PALM --name SAMPLE.BIN --output ./m130-tail-new`，退出 0。47 筆事件，逐段 0x47 請求、0xc7 宣告與實收均為 9 × 14400 加 1473，餘量歸零。131073 bytes 與 Phase 04 來源逐位元組相符，SHA-256 `59143c73fbc669c18bdeb36c7cfa13888c03a2d935b18d939c628692360c16ff`，無 .incomplete。見 `m130-tail-06-58-b3ac438d00/`。
+- **06-59** Sony CLIÉ PEG-SJ30／4.1，防寫 16 MB Memory Stick，原生 USB，`pilot-link.exe list --port usb: -D /SmallCard/PALM/PAGES`。第一次按鍵立即 Fatal Exception，掌機重啟回桌面，主機未記到描述資訊即逾時退出 1，原因 UNVERIFIED。見 `sj30-pages-06-59-f44d9c4dca/`。另獲授權重試一次，退出 0，33 筆事件，見 `sj30-pages-06-59-retry-987f78628a/`。054c:0066，介面 0、替代設定 0，81/01 各 16、82/02 各 64 bytes，使用 82/02。Control IN 03 回覆 02 00 00 01 02 02，01 回覆 01 00。NET 有標頭，五筆交易編號均 ff，依序 RX 90 01（22）、TX 12 01（50）、RX 92 01（50）、TX 13 01（46）、RX 93 00（8），接收驗證及送出均成功。06-46 有 WINUSB 與 PnP 移除證據，本次僅確認協定結束與程序退出，未另取得當輪 Windows 服務及移除事件。
+- **兩次成功列舉** 均以容量 16648 自零取得 1188 筆，0x94c0 續頁遭 0x0004 拒絕，自零擴至 33296 重讀，前綴 1188 筆相符，終止 0xffffffff。逐行符合 F0000.TXT 至 F1535.TXT 各一次，與正式版輸出相符。三次成功輪皆確認 FileClose、EndOfSync 及連續事件序號。原始記錄見各輪 precheck.json、start.json、stdout.txt、stderr.txt、exit.json。無自動重試。
+
+### 06-60 至 06-63　兩張卡測後來源核對與安全退出
+
+使用者確認原測試卡未更換或另行寫入，SJ30 重開機後仍使用同張防寫卡。補測前沿用原三格的來源核對及保管說明，沒有補測當下的新讀卡快照。使用者將兩張卡同時插入 USB 讀卡機並一次核准剩餘步驟。本次先查兩張卡再逐槽退出，執行順序為 06-60、62、61、63。未在每次操作之間再次取得確認。
+
+- **06-60、62** Windows PowerShell 以 Get-Disk、Get-Partition、Get-Volume 核對前後身分、唯讀、容量、分割區與 FAT。SD/MMC 磁碟 6 K: 14745600 bytes，MS/MS-Pro 磁碟 7 L: 16220160 bytes。Python 唯讀比對 SD 的 m130-presync-lxzw9fmn/tree.json 及 Memory Stick 的 sj30-ms-gw0youw7/baseline.json，後者沿用 prepare.py 前 57 行。各卡 EMPTY 空、PAGES 1536 筆，連同兩個 BIN 共 1538 檔，長度、SHA-256 及內容均符合合成來源，與 06-30、06-52 清單相符。原有非測試檔只比對中繼資料，未讀其內容。
+- **06-61、63** 分別重核識別與唯讀狀態後，對 K:、L: 各執行一次 Shell.Application InvokeVerb('Eject')，均確認 No Media、0 bytes、0 分割區、未就緒。見 `cards-06-60-5iy35qsn/` 的 custody.json、兩組 before、after、verified、eject、單次鎖及 review.json。
+
+### 06-64　驗收條件對照與交接
+
+1. 列卡、名稱、類型、空目錄與完整跨頁清單沿用 06-55，兩格 Windows 新增上述游標證據，Linux 直接封包見 06-26。
+2. 兩檔、重連及來源未變見原三格、06-58 和兩卡測後複核。原版差異沿用 Phase 04 核准例外。Linux 分段見 06-27。
+3. 無卡、缺項、衝突、中斷保護及人工取消後重連沿用 06-55。README 有重跑方式、限制與原版差異。未主張自動復原。
+
+補測離線核對見 `offline-review-57-59-l8fyaual/review.md`、audit.json、event-check.json。保留兩次逾時與掌機異常。
+
+### 06-65　獨立唯讀複核
+
+使用者明確授權一位 reviewer。受審程式 HEAD `e9bc33d`、本檔審查時 Git blob `268cf02144b69793fa291796e689cd515127f45c`。獨立核對診斷差異、摘要、等價性、五輪原始紀錄、兩卡清單與來源、唯讀身分及退出。三項補測及雙卡測後核對 PASS。初次 SJ30 異常原因與成功輪的作業系統移除事件仍未證實。組前至本組 `git diff --check` 通過。
+
+**程序偏差。** 06-60 至 63 未分別取得 AGENTS.md 要求的當次新確認。保留事前確認缺口，無法以重測或 Harness 歷史例外補正。後續每次操作先列具體命令、目標、防寫及停止條件，收到該次確認後才執行。
+
+**06-66 待審議。** 定稿後沿用 06-56 的 `c6e422b` 與四條路徑，原 strict 與指定 Phase 6 結果見本機 `harness-06-66-*/` 的 original.json、phase.json 及對應 run.json。缺獨立核准的完整逐筆 review JSON 與可信摘要，另須審議 `23ff279` 事前授權及 status.md 期初證據缺口。技術複核不替代授權核驗。保留 Phase 06 未完工狀態。
+
+## 前次交接（2026-12-26，06-56）
 
 Phase 06 的實機 3/3、模擬器 6/6 結果沿用 06-55。11 個路徑均已查明來源，完工審查仍受阻。未驗收，不送 PR。
 
