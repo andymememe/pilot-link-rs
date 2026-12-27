@@ -96,3 +96,14 @@ Status: Complete
 - Verification: `/tmp/pilot-link-c.rVUbWk/source/src/pilot-memos -f target/m7-pim/sony-ytxr16af/copy/MemoDB.pdb` PASS，退出 0。六個 ReadRecord 回覆中 UID 5 為封存 0x08、分類 0。PDB 的 280 bytes AppInfo、UID 1、2、3、4、6 的順序、分類、屬性與正文（含單一結尾 NUL）均與來源相同。SHA-256 為 `d84b8b2baa4adf5b5a905ad6a64074bdb010c96d2d56f0930bbdab81ce9d81dd`，與 HandEra 修正版相同。僅正規化時間後，原版五筆輸出與期初對照完全相符。
 
 兩機的 Phase 01 參考資料已齊。Phase 02 依核准計畫驗證離線匯出只留下 UID 1、2、3、6，另略過私人 UID 4。此處未執行 Phase 03 發行矩陣，也未完成里程碑驗收。GPG 簽章仍待本機確認，尚未推送。
+
+## Phase 02　離線匯出（2026-12-28）
+
+依核准計畫接續，基準 `b454c061171d88cdd3fd2ef2a205bf68ce8d50bc`，分支 `codex/m7-pim` 與遠端一致，無已追蹤變更。依 [Local status.md in Harness checks](../../AGENTS.md#local-statusmd-in-harness-checks) 核對唯一未追蹤檔 status.md 與期初副本均符合計畫摘要，只讀。核准修改限 `src/bin/pilot-link.rs`、`src/bin/memos/mod.rs`、`tests/memos.rs`、`README.md`、`doc/task/m7-pim.md`。
+
+Status: Complete
+
+- Verification: `cargo test --test memos` PASS。Windows GNU 和 Debian 13.8 WSL2 PilotLinkM1（Rust 1.100.1）各 3 項，`cargo test --bin pilot-link` PASS（17）、`python tools/test.py run file --json`（Linux 用 python3）PASS（5）。file 證據分別為 `target/test-tools/file-77ltfvvc`、`target/test-tools/file-tyoa7r15`。涵蓋主旨邊界、多行、空庫、略過、損壞及 CLI 錯誤。複查後把 AppInfo 截短案例改為保留完整正文，兩平台重跑 memos 各 3 項通過。
+- Verification: `cargo test` PASS。兩平台各 71 項。`cargo build --verbose`、`cargo build --release --bin pilot-link` PASS，既有 47 個 lib 警告。WSL 預設 PATH 找不到 Cargo，首次 shell 展開 PATH 語法錯誤，改用 wsl --exec、期初 /tmp/pilot-link-m11.YDKEXM 下的 cargo 和 rustup、/tmp/pilot-link-m7-target 成功。`rustfmt --edition 2024 --check --config skip_children=true src/bin/pilot-link.rs src/bin/memos/mod.rs tests/memos.rs` PASS。
+- Verification: `python target/m7-pim/phase02/check.py` PASS。`wsl -d PilotLinkM1 --exec python3 target/m7-pim/phase02/check.py` PASS。兩平台 release 執行 `pilot-link memos --file FILE` 和 `pilot-link memos -f FILE`，沿用上列 Phase 01 合成來源、CloudpilotEmu 2.3.0 HandEra 330／3.5.2 修正版和 Sony CLIÉ T615C／4.1 擷取檔及同檔 ref.out。12 次退出 0，stderr 空。僅正規化時間欄（Rust 用 UTC）和平台換行，排除原版私人 UID 4 後逐位元組相同，順序為 UID 1、2、3、6。輸入 SHA-256 與 Phase 01 一致，目錄清單不變。兩平台關閉 pipe 讀端後退出 1 並有診斷。
+- 本機證據在 `target/m7-pim/phase02/`，含建置及測試 log、check.py、win-check.log、linux-check.log 和各次 .out／.err。Phase 02 推進條件已滿足。未重新操作裝置，Phase 03 四格連線流程仍為 UNVERIFIED，接續須逐次確認，更新相容性清單後另行驗收。Phase 01 已簽署並推送至本階段基準。

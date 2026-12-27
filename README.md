@@ -190,6 +190,27 @@ Historical results for existing commands are separate from this inspection run.
 | `install`, `restore` | [Write workflows](doc/task/m5-install-restore-sync.md) |
 | `sync` | [Incremental sync](doc/task/m5.1-incremental-sync.md) |
 
+## Export Memo Pad notes offline
+
+After fetching MemoDB or backing it up, disconnect and run either command
+with the path to your copy. Both write the same mbox-style text to stdout.
+
+```sh
+./target/release/pilot-link memos --file ./records/MemoDB.pdb
+./target/release/pilot-link memos -f ./records/MemoDB.pdb
+```
+
+Only classic MemoDB (DATA/memo) is supported. Like pilot-memos 0.12.5,
+this keeps database order and prefixes each subject with the category.
+A first line of 40 bytes or more gets `...` after byte 40 in the subject.
+The body stays complete. Dates use UTC. This text format does not escape
+mailbox separators. Deleted records are skipped. Unlike the original offline
+command, this also skips private records. The backup can still contain them.
+
+Category names and notes must use printable ASCII. Notes may also contain
+tabs and LF. Invalid input fails before any output. A write failure can
+leave partial output. Exit codes match `file`.
+
 ## Install and restore synthetic test databases
 
 Use **only a disposable CloudpilotEmu HandEra 330 session** with Palm OS 3.5.2 and DLP 1.2. Save and test a clean snapshot first. Confirm the virtual serial pair or PTY and check the RAM inventory with `list`. The version check cannot distinguish an emulator from a real handheld. Keep the source directory private and unchanged during preflight.
