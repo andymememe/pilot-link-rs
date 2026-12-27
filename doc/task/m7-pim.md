@@ -107,3 +107,33 @@ Status: Complete
 - Verification: `cargo test` PASS。兩平台各 71 項。`cargo build --verbose`、`cargo build --release --bin pilot-link` PASS，既有 47 個 lib 警告。WSL 預設 PATH 找不到 Cargo，首次 shell 展開 PATH 語法錯誤，改用 wsl --exec、期初 /tmp/pilot-link-m11.YDKEXM 下的 cargo 和 rustup、/tmp/pilot-link-m7-target 成功。`rustfmt --edition 2024 --check --config skip_children=true src/bin/pilot-link.rs src/bin/memos/mod.rs tests/memos.rs` PASS。
 - Verification: `python target/m7-pim/phase02/check.py` PASS。`wsl -d PilotLinkM1 --exec python3 target/m7-pim/phase02/check.py` PASS。兩平台 release 執行 `pilot-link memos --file FILE` 和 `pilot-link memos -f FILE`，沿用上列 Phase 01 合成來源、CloudpilotEmu 2.3.0 HandEra 330／3.5.2 修正版和 Sony CLIÉ T615C／4.1 擷取檔及同檔 ref.out。12 次退出 0，stderr 空。僅正規化時間欄（Rust 用 UTC）和平台換行，排除原版私人 UID 4 後逐位元組相同，順序為 UID 1、2、3、6。輸入 SHA-256 與 Phase 01 一致，目錄清單不變。兩平台關閉 pipe 讀端後退出 1 並有診斷。
 - 本機證據在 `target/m7-pim/phase02/`，含建置及測試 log、check.py、win-check.log、linux-check.log 和各次 .out／.err。Phase 02 推進條件已滿足。未重新操作裝置，Phase 03 四格連線流程仍為 UNVERIFIED，接續須逐次確認，更新相容性清單後另行驗收。Phase 01 已簽署並推送至本階段基準。
+
+## Phase 03　跨平台離線驗證（2026-12-28）
+
+基準 `74ba92c8d918c9a2c9718c26fde1416c599370a5`，codex/m7-pim 與遠端一致，無已追蹤變更。依 [Local status.md in Harness checks](../../AGENTS.md#local-statusmd-in-harness-checks) 核對唯一未追蹤檔 status.md 與期初副本，兩者 SHA-256 皆符合計畫，只讀。核准路徑沿用計畫，這組僅修改 `README.md`、`doc/task/m7-pim.md`，原始證據留在本機 `target/m7-pim/phase03/`。依使用者指示先完成無人值守項目，裝置操作留待逐次確認。
+
+Status: In progress
+
+**離線測試群已完成。** Windows x86_64-pc-windows-gnu 與 Debian 13.8 WSL2 PilotLinkM1 均從根目錄使用 Rust 1.100.1。WSL 沿用 Phase 02 工具鏈和目標目錄。以下證據路徑相對於 `target/m7-pim/phase03/`。
+
+- Verification: `cargo build --verbose` PASS。`cargo build --release --bin pilot-link` PASS。兩平台皆退出 0，既有 47 個 lib 警告。見 win-build.log、linux-build.log、win-release.log、linux-release.log。release SHA-256 分別為 `7f3db674a91662b5d827124e58628e9d84963d6d7e85695ecb243344a18ca5ef`、`8402c8a5a4dfae48884299c6c8d3f4ba1edcf0ddedc057c3bcf1756ab61ce74e`。
+- Verification: `cargo test` PASS。兩平台各 71 項，退出 0。見 win-test.log、linux-test.log。沿用 Phase 02 同版聚焦測試與 file 工作的 JSON 結果。
+- Verification: `wsl -d PilotLinkM1 --exec python3 target/m7-pim/phase03/verify.py` PASS。`python -X utf8 target/m7-pim/phase03/verify.py` PASS。對照工具為 Debian 的 `/tmp/pilot-link-c.rVUbWk/source/src/pilot-memos -f FILE`（0.12.5）。兩平台 release 分別執行 `pilot-link memos --file FILE` 和 `pilot-link memos -f FILE`，見 linux-verify.log、win-verify.log 和各次 .out、.err。以下三檔共 12 次 Rust 匯出及 3 次原版皆退出 0，stderr 空。以合成記錄另建逐筆預期值，僅正規化動態時間和平台換行。原版含 UID 4，Rust 略過私人 UID 4，保留 UID 1、2、3、6，分類、主旨、正文與順序均相符。每次檢查輸入 SHA-256 及目錄清單不變。
+  - source 為 `target/m7-pim/MemoDB.pdb`，SHA-256 `a1dcc7c615db366b874aeab96dbad5cec1a901feca48a9a819b5cd898aa4fc09`。
+  - hand 和 sony 分別為 Phase 01 CloudpilotEmu 2.3.0 HandEra 330／3.5.2 的 `/tmp/m7-pim-fetch-55f52_vx/copy/MemoDB.pdb`、Sony CLIÉ T615C／4.1 的 `target/m7-pim/sony-ytxr16af/copy/MemoDB.pdb`，兩份皆為 `d84b8b2baa4adf5b5a905ad6a64074bdb010c96d2d56f0930bbdab81ce9d81dd`。只計入離線證據。
+  - 同腳本測試兩平台 release，Unicode 路徑成功。錯庫、截斷、末筆缺失或內嵌 NUL、非 ASCII 和分類換行均退出 1，重複參數及誤傳連線選項退出 2，stdout 皆空且 stderr 有診斷。關閉 pipe 讀端時退出 1，見 win-pipe.err、linux-pipe.err。
+- Verification: `wsl -d PilotLinkM1 --exec python3 target/m7-pim/phase03/edges.py` PASS。`python target/m7-pim/phase03/edges.py` PASS。額外合成檔 edges/MemoDB.pdb，SHA-256 `ba980cbd3e614cdfaefbadf31a0b1c156450f70037024224f47534aae71bc40f`。原版及兩平台兩選項皆退出 0，六筆完整輸出一致，含首行 39／40／41 bytes、空首行、Tab、尾端空白與連續 LF。見 *-edges.log、edges-ref.out 和 *-edges*.out。
+- Verification: `python -X utf8 target/m7-pim/phase03/preflight.py` PASS。見 preflight.log。核對 HandEra 快照、Sony 快照及合成檔期初摘要，Sony 設定只有一個工作階段且無卡。已檢查本機 CloudpilotEmu 2.3.0 素材、瀏覽器、代理及橋接依賴檔案存在。未啟動模擬器、開啟串列埠或連線。
+
+本組 Harness retrospective 檢查通過，0 項發現，見 harness.json。沿用期初快照與唯讀範圍檢查。此結果只涵蓋本次文件變更，四格流程和最終驗收仍待完成。
+
+### Phase 03　待確認的四格使用者流程
+
+| CloudpilotEmu 2.3.0 | Windows GNU | Debian 13.8 WSL2 |
+| --- | --- | --- |
+| HandEra 330／3.5.2 | Edge、SerialLoom 橋接 COM7，CLI COM13，UNVERIFIED | Chromium、動態 PTY，UNVERIFIED |
+| Sony CLIÉ T615C／4.1 | Edge、NetSync 代理，UNVERIFIED | Chromium、NetSync 代理，UNVERIFIED |
+
+每格須從隔離副本開始。先確認合成資料匯入，再依 AGENTS.md 逐次確認 `pilot-link list --port PORT --timeout-secs N` 及 `pilot-link fetch --name MemoDB --output NEW_DIR --port PORT --timeout-secs N`。HandEra 用上述串列端點，Sony 用 net:127.0.0.1。每次說明實際參數、無卡、寫保護不適用。遇不符、逾時、釋放失敗或非預期結果即停，不自動重試。不可直接重用舊批擷取目標或把本次離線結果登記為新連線。
+
+斷線後可在 WSL 執行 `python3 target/m7-pim/phase03/verify.py matrix-linux-hand FILE`，標籤依來源換成 matrix-{win,linux}-{hand,sony}，Windows 同檔比對用同標籤並先在 WSL 取得原版基準。補記實際 Git 版本、命令、退出碼、平台、版本、檔案摘要與證據，更新 README，再執行完整 Harness 審查並交使用者驗收。

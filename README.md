@@ -211,6 +211,17 @@ Category names and notes must use printable ASCII. Notes may also contain
 tabs and LF. Invalid input fails before any output. A write failure can
 leave partial output. Exit codes match `file`.
 
+### Memo Pad compatibility with pilot-link 0.12.5
+
+| Original | Rust release builds | Verified offline inputs |
+| --- | --- | --- |
+| `pilot-memos -f FILE` | `memos -f FILE` and `memos --file FILE` on Windows GNU and Debian 13.8 WSL2 | Synthetic classic MemoDB files and copies fetched from CloudpilotEmu 2.3.0 HandEra 330 (Palm OS 3.5.2) and Sony CLIÉ T615C (4.1) |
+
+Both builds matched the original categories, subjects, bodies and order after
+excluding private notes and normalizing timestamps and platform line endings.
+The [verification record](doc/task/m7-pim.md) distinguishes these offline
+comparisons from the pending per-platform HotSync runs.
+
 ## Install and restore synthetic test databases
 
 Use **only a disposable CloudpilotEmu HandEra 330 session** with Palm OS 3.5.2 and DLP 1.2. Save and test a clean snapshot first. Confirm the virtual serial pair or PTY and check the RAM inventory with `list`. The version check cannot distinguish an emulator from a real handheld. Keep the source directory private and unchanged during preflight.
