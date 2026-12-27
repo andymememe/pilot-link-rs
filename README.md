@@ -1,6 +1,8 @@
 # pilot-link-rs
 A HotSync toolset for Palm OS PDA written with Rust.
 
+For local regression tests and agent handoff, see the [testing guide](tools/README.md).
+
 ## List RAM databases over Direct Serial
 
 Connect the handheld's serial cradle or cable and free the port if another HotSync manager is using it. Run the command with the actual serial port name:
@@ -13,6 +15,48 @@ cargo run --bin pilot-link -- list --port /dev/pts/1 --max-baud 9600
 When the command is waiting, open HotSync on the handheld, select **Local → Direct Serial**, and tap the HotSync button. A successful sync prints the ROM and available DLP versions, the database names, types and creators, and a count of the RAM databases on card 0. Bytes outside printable ASCII appear as `\xNN`. The command prints the inventory after the handheld confirms the end of the sync.
 
 Use `--timeout-secs <seconds>` to change the timeout for the handshake and each DLP command from 30 seconds. Use `--max-baud <rate>` to cap the negotiated speed. The handshake starts at 9600 baud and the default upper limit is 115200 baud. Device and transport errors are reported on stderr with exit code 1. Invalid command-line arguments exit with code 2.
+
+## Browse and copy expansion card files
+
+Use `list -D` (or `--vfsdir`) to discover volumes and browse one directory at a time. Use `fetch -D` to copy one file without converting it. These commands open card files read-only. Omitting `-D` selects RAM databases. Card access requires VFS over serial, USB or NetSync.
+
+For a Palm m130, insert a write-protected test SD card, connect the RS-232 cable, and close other HotSync listeners. Replace `COM8` with the port on your system. Start a separate Direct Serial HotSync for **each** command after the CLI starts waiting. Use the volume and file names printed by the preceding commands. This example uses an unlabeled card in slot 1 and the M7 test files.
+
+```sh
+pilot-link list --port COM8 --max-baud 9600 -D /
+pilot-link list --port COM8 --max-baud 9600 -D /card1
+pilot-link list --port COM8 --max-baud 9600 -D /card1/PALM
+pilot-link list --port COM8 --max-baud 9600 -D /card1/PALM/EMPTY
+pilot-link list --port COM8 --max-baud 9600 -D /card1/PALM/PAGES
+pilot-link fetch --port COM8 --max-baud 9600 -D /card1/PALM --name ZERO.BIN --output ./zero-copy
+pilot-link fetch --port COM8 --max-baud 9600 -D /card1/PALM --name SAMPLE.BIN --output ./sample-copy
+pilot-link list --port COM8 --max-baud 9600 -D /card1/PALM
+```
+
+Use an absolute ASCII path and a unique volume label. An unlabeled volume appears as `card` followed by its slot number. Supply a single safe filename and a new, private output directory. A successful fetch exits 0 and removes `.incomplete`. After a failure, treat any marked directory as partial, let the device return to HotSync, and retry with a new directory. A missing card prints `No volumes`. An empty directory prints `Empty directory`.
+
+The m130 (Palm OS 4.1.2) listed all 1,536 entries in PAGES and copied both files on Windows GNU and Debian WSL2 (PilotLinkM1). Both copies matched the original 0-byte and 131,073-byte files. For WSL2, a Windows relay forwarded the physical COM port at 9600 baud to a raw Linux PTY. Replace `COM8` with the PTY path assigned for that session, such as `/dev/pts/1`.
+
+Both platforms reported an empty slot and rejected missing paths. Stopping the host during a transfer left a partial file and `.incomplete`. Keep the card inserted and the device powered until HotSync ends. On both platforms we cancelled the session on the Palm, reconnected and listed PALM again. The SD card's directory inventory and all 1,538 test files matched the pre-sync checks.
+
+On Windows GNU, the Sony CLIÉ PEG-SJ30 (Palm OS 4.1) used native WinUSB with a write-protected 16 MB Memory Stick. During HotSync, check that USB device `054c:0066` uses WinUSB on the port you are using. In our test, another port on the same hub used a legacy driver and the CLI timed out. Start each command first, then press HotSync once when prompted. Substitute the names returned by your device.
+
+```sh
+pilot-link list --port usb: -D /
+pilot-link list --port usb: -D /SmallCard
+pilot-link list --port usb: -D /SmallCard/PALM
+pilot-link list --port usb: -D /SmallCard/PALM/EMPTY
+pilot-link list --port usb: -D /SmallCard/PALM/PAGES
+pilot-link fetch --port usb: -D /SmallCard/PALM --name ZERO.BIN --output ./sj30-zero
+pilot-link fetch --port usb: -D /SmallCard/PALM --name SAMPLE.BIN --output ./sj30-sample
+pilot-link list --port usb: -D /SmallCard/PALM
+```
+
+The SJ30 listed all 1,536 entries, returned both files byte for byte and reproduced the seven-entry PALM listing after missing-path errors. The card matched the pre-sync checks. A failed fetch can leave a zero-byte file alongside `.incomplete`. Check the exit status and marker even when you expect an empty file.
+
+On Windows GNU and Debian WSL2, the emulated Sony T615C (4.1) used `--port net:127.0.0.1` with a loopback proxy and `/M7CARD`. Both platforms listed the empty directory, copied both files byte for byte and reproduced the five-entry PALM listing on reconnect. On Windows we started the CloudpilotEmu proxy manually. The emulated HandEra 330 (3.5.2) reported unsupported VFS on both platforms. See the [M7 verification record](doc/task/m7-vfs.md) for current hardware coverage and limitations.
+
+The original pilot-link 0.12.5 can truncate directory listings or crash on these test cases. On the T615C, Palm OS can read one entry ahead and reject its own continuation cursor. The m130 also rejected a continuation during the WSL2 test. If a continuation returns DLP error `0x0004`, the Rust client retries from the start with a larger buffer, checking previously listed names and types in order. It stops on a changed prefix, lack of progress or another rejected continuation at the 65,526-byte limit. Large directories can still fail. An error never indicates a complete listing.
 
 ## Read RAM databases over native USB
 

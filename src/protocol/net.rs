@@ -119,21 +119,30 @@ impl NetSession {
     }
 
     pub(super) fn request(&mut self, data: &[u8], deadline: Instant) -> io::Result<Vec<u8>> {
-        let result = self
-            .send(data, deadline)
-            .and_then(|()| self.receive(MAX_REPLY, deadline));
+        let result = self.exchange(data, deadline);
         // DLP may attempt CloseDB during cleanup. Never send another request
         // after a partial frame or transaction mismatch.
         if result.is_err() {
             self.stream = Stream::Closed;
             return result;
         }
-        self.transaction = if self.transaction == 254 {
-            1
-        } else {
-            self.transaction + 1
-        };
         result
+    }
+
+    fn exchange(&mut self, data: &[u8], deadline: Instant) -> io::Result<Vec<u8>> {
+        self.send(data, deadline)?;
+        let mut reply = self.receive(MAX_REPLY, deadline)?;
+        let mut frames = 1;
+        if let Some(mut left) = super::dlp::file_count(data, &reply)? {
+            while left > 0 {
+                let chunk = self.receive(left, deadline)?;
+                left -= chunk.len();
+                reply.extend(chunk);
+                frames += 1;
+            }
+        }
+        self.transaction = ((self.transaction as usize + frames - 1) % 254 + 1) as u8;
+        Ok(reply)
     }
 
     fn send(&mut self, data: &[u8], deadline: Instant) -> io::Result<()> {
@@ -219,6 +228,60 @@ mod tests {
         let mut bytes = vec![1, id, 0, 0, 0, data.len() as u8];
         bytes.extend_from_slice(data);
         bytes
+    }
+
+    #[test]
+    fn vfs_counts_data_frames_and_rejects_bad_reads() {
+        for (id, frames, next) in [
+            (9, 64, 0x4a),
+            (0x4a, 64, 0x8b),
+            (0x8b, 1, 0x8d),
+            (254, 2, 3),
+        ] {
+            let (listener, mut peer) = pair();
+            let mut session = NetSession {
+                stream: Stream::Tcp(listener.accept().unwrap().0),
+                transaction: id,
+            };
+            peer.write_all(&frame(id, &[0xc7, 1, 0, 0, 32, 4, 0, 0, 0, frames]))
+                .unwrap();
+            for _ in 0..frames {
+                peer.write_all(&frame(id, &[42])).unwrap();
+            }
+            let reply = session
+                .request(
+                    &[0x47, 1, 32, 8, 0, 0, 0, 1, 0, 0, 0, 64],
+                    Instant::now() + Duration::from_secs(2),
+                )
+                .unwrap();
+            assert_eq!(&reply[10..], vec![42; frames as usize]);
+            assert_eq!(session.transaction, next);
+        }
+        for (count, id, body) in [
+            (0, 1, &[1][..]),
+            (3, 1, &[1]),
+            (1, 2, &[1]),
+            (1, 1, &[1, 2]),
+            (1, 1, &[]),
+        ] {
+            let (listener, mut peer) = pair();
+            let mut session = NetSession {
+                stream: Stream::Tcp(listener.accept().unwrap().0),
+                transaction: 1,
+            };
+            peer.write_all(&frame(1, &[0xc7, 1, 0, 0, 32, 4, 0, 0, 0, count]))
+                .unwrap();
+            peer.write_all(&frame(id, body)).unwrap();
+            assert!(
+                session
+                    .request(
+                        &[0x47, 1, 32, 8, 0, 0, 0, 1, 0, 0, 0, 2],
+                        Instant::now() + Duration::from_secs(2)
+                    )
+                    .is_err()
+            );
+            assert!(matches!(session.stream, Stream::Closed));
+        }
     }
 
     #[test]
