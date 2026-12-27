@@ -21,4 +21,78 @@
 | 0 已刪除，Deleted synthetic | 略過 | 略過 |
 | 0 Unfiled，40 個 A | 主旨加三點，正文不變 | 相同 |
 
-本組僅驗證合成檔。兩款模擬器的庫識別、AppInfo、記錄結尾與擷取仍為 UNVERIFIED。下一步先在 HandEra 330 隔離副本列庫。尚未進入 Phase 02。
+## Phase 01 模擬器前置檢查（2026-12-27）
+
+續作基準 `399feb29bc8301a8037af3f87629af950317e462`，與遠端一致。期初僅有未追蹤的 `status.md`，SHA-256 與原快照相同。本次交接只更新本檔。Debian 13.8 WSL2 PilotLinkM1 從根目錄執行 `cargo build --release --bin pilot-link` PASS（退出 0，47 個警告），見 `target/m7-pim/phase01-build.log`。
+
+歷史備份只用於確認格式，不能替代本批合成樣本擷取。兩檔均為 MemoDB、DATA、memo，AppInfo 均為 282 bytes，無 SortInfo。
+
+- HandEra 330／3.5.2，Windows 舊檔 `target/m4-win-uk5LGP/backup/MemoDB.pdb`，SHA-256 `673b4d43c6311fc33635709d49cf222ff167be518ad2a89f18968cc436d7f1a0`。唯一記錄以單一 NUL 結束，含 3 個 0x95、2 個 0xae。依 ASCII 規格應拒絕匯出，成功流程須在隔離副本使用純合成記錄。
+- Sony CLIÉ T615C／4.1，`target/m61lab/lgslback/MemoDB.pdb`，SHA-256 `3cfd3f2a0dbe0e8c1a59545683e83062ee11876d68d0732f0651a23eaa2d53fa`。空庫，無法驗證記錄結尾。同目錄上層的 lgsllist.log、lgslbackup.log 顯示 ROM 0x04103000、24 庫及 MemoDB 保存成功。
+
+## Phase 01 HandEra 列庫（2026-12-27）
+
+使用者回覆「開始下一步」，確認前述單次無卡列庫。Debian 13.8 WSL2 PilotLinkM1、Chromium、CloudpilotEmu 2.3.0、HandEra 330／3.5.2 隔離副本，無卡，寫保護不適用。執行 `wsl -d PilotLinkM1 -- python3 target/m7-pim/hand.py`，內部執行一次 `pilot-link list --port /dev/pts/1 --timeout-secs 8`。腳本與 CLI 均退出 0，ROM 0x03523000，DLP 1.2，14 筆相異 RAM 資料庫，含唯一的 MemoDB／DATA／memo。原始證據在 PilotLinkM1 的 `/tmp/m7-pim-hand-xb6wx1sv/`，list.log SHA-256 為 `699f70cccfd1c15cc948c84e5c988705aa078f7f18d0783088a68971075bd6de`。
+
+bridge.log 最後一筆封包後出現 HTTP GET 回覆的 BrokenPipeError（serial-bridge.py 第 41、86 行）。已停止，未重試。PTY 消失，8103 初次重新綁定回報 EADDRINUSE，查核僅見 TIME_WAIT，無監聽程序。`python3 tools/test.py run trace --input /tmp/m7-pim-hand-xb6wx1sv/bridge.log --json` PASS，34 框、略過 0，見 `target/test-tools/trace-_qr4ui7t`。此結果僅驗證框格式，未判定斷線原因。
+
+下一步需另行確認隔離副本的合成樣本準備。本批兩機合成記錄擷取及原版逐筆比對仍為 UNVERIFIED。尚未進入 Phase 02。
+
+### BrokenPipeError 原因調查（2026-12-27）
+
+預期列庫後正常關閉。原始 bridge.log 第 26–28 行依序為 EndOfSync（0x2f）、成功回覆（0xaf 00 00 00）與主機 ACK，之後才有 HTTP GET 的寫入錯誤。list.log 和 bridge.log 最後修改時間分別為 15:01:44.568 和 15:01:46.318（UTC+8），相隔 1.750 秒。後續檢查 8103 的 TIME_WAIT 已消失。
+
+假設是 Chromium 在空輪詢尚未回覆時結束。serial.html 第 40–42 行持續讀取，與 CLI 生命週期無關。target/m7-pim/browser.py 第 101–107 行在 CLI 完成後等 1.6 秒終止瀏覽器，橋接器仍在執行。serial-bridge.py 第 102–104 行閒置時最多等 100 ms，回傳空 bytes。第 86 行即使長度為零仍呼叫 write，底層 sendall 可能對已關閉的連線報 EPIPE。
+
+Debian 13.8 PilotLinkM1、Python 3.13.5、Chromium 156.0.8078.129。從根目錄執行 `wsl -d PilotLinkM1 -- python3 -B target/m7-pim/poll-close.py` PASS（退出 0），證據在 `target/m7-pim/poll-close.log`。使用原頁面 transferSerial、原橋接器及空管線，僅改變 Chromium 結束時機。等空回覆完成才關閉（100 ms）無錯誤 1/1，GET 進入等待即關閉（0 ms）重現相同第 86 行 BrokenPipeError 1/1。無模擬器或實機操作。
+
+對照確認關閉時序可造成相同錯誤，與原始紀錄吻合。原始輪詢沒有逐次時間及空回覆長度，不能直接證實最後一個 GET 的內容。此次僅診斷，未修改橋接器或測試流程。建議在測試收尾停止新輪詢並等待既有請求完成，再終止 Chromium。
+
+## Phase 01 HandEra 合成資料擷取（2026-12-27）
+
+基準 `399feb2`，續用前述範圍和期初證據。先在 PilotLinkM1 執行 `python3 -B target/m7-pim/poll-drain.py` PASS，3/3 次停止新輪詢並等待空回覆完成後才關閉 Chromium，未發生 BrokenPipeError。證據為 `target/m7-pim/poll-drain.log`。僅修改拋棄式頁面副本及測試腳本，專案橋接器未變。
+
+使用者明確允許一次隔離副本擷取。Debian 13.8 WSL2 PilotLinkM1、Chromium 156、CloudpilotEmu 2.3.0、HandEra 330／3.5.2，無卡，寫保護不適用。`wsl -d PilotLinkM1 -- python3 -B target/m7-pim/fetch-hand.py` 以 installDatabase 在拋棄式副本載入上列合成檔，執行一次 `pilot-link fetch --name MemoDB --output copy --port /dev/pts/1 --timeout-secs 8`。退出 0，保存 1 庫，0 略過、0 失敗。輪詢收尾、PTY 釋放及原快照摘要複核通過。證據在 `/tmp/m7-pim-fetch-rbx7hwj1/`（fetch.log、bridge.log、copy/MemoDB.pdb、ref.out、ref.err）。`python3 tools/test.py run trace --input /tmp/m7-pim-fetch-rbx7hwj1/bridge.log --json` PASS，78 框、略過 0，見 `target/test-tools/trace-_hr2q0_x`。
+
+**第 5 筆屬性異常，停止後續裝置操作，未重試。** 取回檔 SHA-256 為 `157138dacb988d6db9bb8bded98379e1b78d49c37d38b247efe91d5f09f1e788`。MemoDB／DATA／memo、280 bytes AppInfo、六筆順序和正文逐位元組相同，均以單一 NUL 結尾。索引屬性與分類合併位元組依序為 00、08、0f、10、00、00。輸入第 5 筆原為 80。對取回檔執行原版 `pilot-memos -f copy/MemoDB.pdb` 退出 0，六筆主旨、分類、正文均與取回檔相符，含私人與原標記刪除的合成記錄。
+
+bridge.log 第 42 行的 ReadRecord 回覆為 UID 5、索引 4、長度 18、屬性 0x08（封存）、分類 0。何時從 0x80 轉為 0x08 尚無證據。`src/protocol/dlp.rs` 保留分開的屬性與分類，`src/palm_file.rs` 寫入時以 `(attributes & 0xf0) | category` 丟失封存位元。對照 UID 2 的屬性 0、分類 8，不能將 PDB 分類 8 當作封存。原版 `libpisock/pi-file.c` 在備份時略過封存及刪除記錄。離線讀取器無法從取回檔還原已丟失的標記。未變更 fetch 或驗收條件。Sony 合成樣本仍為 UNVERIFIED。
+
+## RAM 資料庫匯出修正與離線回歸（2026-12-27）
+
+Status: Complete
+
+使用者回覆「核准修正」。本節僅記錄匯出修正與離線測試群，Phase 01 仍進行中。基準、期初變更和四個路徑見[補充核准](../milestone/m7-pim.md#phase-01-補充核准2026-12-27)。規劃檢查 strict 退出 0。read_db 完整讀取並成功關庫後，只在匯出路徑依 DLP 屬性 0x08 或 0x80 篩除記錄，涵蓋 fetch、backup 和 Palm Desktop 備份。未修改同步、還原核對、PDB 讀寫器及既有備份。先前已丟失旗標的 PDB 無法據此辨識封存記錄。
+
+- Verification: `cargo test --lib exports_skip_archived` PASS。Windows 修正前在相同記錄斷言失敗（退出 101，5 筆而非 2 筆），修正後退出 0。核對單庫與 Palm Desktop 備份輸出的 UID、分類 8 和 15、私人旗標及正文。見 `target/m7-pim/export-red.log`、`export-green.log`。
+- Verification: `cargo test` PASS。Windows GNU 及 Debian 13.8 WSL2 PilotLinkM1 各 67 項通過。`cargo build --verbose` 及 `cargo build --release --bin pilot-link` 兩平台均退出 0，紀錄為 `target/m7-pim/fix-{win,linux}-{build,test,release}.log`。rustfmt 將 read_db 簽名排為一行後，`rustfmt --edition 2024 --check src/protocol/dlp.rs` 通過。
+- Verification: `python3 -B target/m7-pim/replay.py /tmp/pilot-link-m7-target/release/pilot-link` PASS。PilotLinkM1 以純本機 PTY 重播上述 78 框，每次主機送出的資料均與原始記錄相符。舊版參數為 `/tmp/m7-fix-_gdhxxzt/before`，重現舊檔摘要及 UID 5 誤留，預期斷言失敗。新版只保留 UID 1、2、3、4、6，AppInfo 及保留記錄逐位元組相符，輸出 SHA-256 為 `d84b8b2baa4adf5b5a905ad6a64074bdb010c96d2d56f0930bbdab81ce9d81dd`。原版 pilot-memos -f 結果僅正規化時間後與原合成檔的五筆輸出相同。修正前後證據分別在 `/tmp/m7-fix-_gdhxxzt/tmpc8zxkrum/`、`/tmp/m7-fix-_gdhxxzt/tmpyrtxiyxl/`。
+
+## Phase 01 HandEra 修正版單次重測（2026-12-27）
+
+使用者確認「先做模擬器重測吧」。基準 `399feb2` 加上述修正，Linux release 執行檔 SHA-256 為 `d8ae843b9143e24e432ea74d22096c54a20725ef50067a3a10751386e95b86f9`。Debian 13.8 WSL2 PilotLinkM1、Chromium 156、CloudpilotEmu 2.3.0、HandEra 330／3.5.2 拋棄式副本，無卡，寫保護不適用。未操作實機。
+
+- `wsl -d PilotLinkM1 -- python3 -B target/m7-pim/fetch-hand.py` PASS。以 installDatabase 載入同一合成 MemoDB，執行一次 `pilot-link fetch --name MemoDB --output copy --port /dev/pts/1 --timeout-secs 8`，退出 0，保存 1 庫，0 略過、0 失敗。輪詢完成，無 BrokenPipeError，PTY 釋放，8103 無監聽程序，原快照及測試輸入摘要不變。
+- `python3 tools/test.py run trace --input /tmp/m7-pim-fetch-55f52_vx/bridge.log --json` PASS，78 框、略過 0，見 `target/test-tools/trace-nnerfuip`。ReadRecord 回覆仍含 UID 5、屬性 0x08、分類 0。取回 PDB 的 SHA-256 與修正版離線重播相同。280 bytes AppInfo 及 UID 1、2、3、4、6 的索引屬性、分類和正文與合成來源逐位元組一致，未含 UID 5。
+- 在 `/tmp/m7-pim-fetch-55f52_vx/` 核對 fetch.log、bridge.log、copy/MemoDB.pdb、ref.out、ref.err。原版 `pilot-memos -f copy/MemoDB.pdb` 退出 0，僅正規化時間後五筆輸出均與合成來源對照相同。私人記錄仍在備份內，後續離線 memos 命令須另行略過。
+
+本次只驗證 HandEra 的 fetch 修正。Sony 合成樣本仍為 UNVERIFIED，待另行確認。GPG 簽章逾時，變更保留於本機，尚未提交推送。
+
+## Phase 01 Sony 離線對照與擷取準備（2026-12-27）
+
+續用 `399feb2` 加本機匯出修正及上列 Linux release。PilotLinkM1 對先前 T615C／4.1 的 `target/m61lab/lgslback/MemoDB.pdb` 執行 `pilot-memos -f` 退出 0，stdout、stderr 均空；`pilot-link file -H -l` 退出 0，識別 MemoDB／DATA／memo、0 筆。來源 SHA-256 前後與前置檢查相符。紀錄在 `target/m7-pim/sony-empty-{reference,file}.{out,err}`。
+
+隔離來源 sony-test-browser.json 的 SHA-256 為 `8ab435b4c9fdce60b5e3c58bd0b474990d1f9f98e8024bd23d1b064e0bfd6009`，單一 sony-t615c.rom 工作階段，機型識別 PEG-T600，無卡。已核對合成檔與 Linux 執行檔摘要。暫存腳本 sony.py、sony.sh、sony.cjs 語法檢查通過。Sony 合成檔匯入及 NetSync 擷取尚未執行，須取得單次確認後才啟動 `python target/m7-pim/sony.py`。歷史空庫結果不計入新版矩陣。
+
+## Phase 01　Sony 擷取與兩機原版對照（2026-12-27）
+
+Status: Complete
+
+兩次操作均在 Debian 13.8 WSL2 PilotLinkM1、Chromium 156、CloudpilotEmu 2.3.0、Sony CLIÉ T615C／4.1 的不同拋棄式副本執行。使用上列修正版 Linux release 和合成檔，NetSync 經 127.0.0.1:8668 代理至 14238。無卡，寫保護不適用，未接觸實機。下列路徑相對於 `target/m7-pim/`。
+
+- 使用者回覆「繼續」後，`python target/m7-pim/sony.py` 退出 1。代理測試和匯入成功，但腳本未檢查 Palm 畫面。sony-v3egnv8z/ 的 before.png、ready.png、end.png 摘要相同，匯入前已顯示 HotSync Problem，點擊座標落在對話框內。等候交握 15 秒逾時，僅留下空的 .incomplete。已停止，未自動重試。
+- 使用者另行確認「允許這一次修正畫面檢查後的測試」。只調整啟動前畫面檢查，辨識既有對話框後按 OK，核對 main.png 的 Modem 選項及同步按鈕，匯入後再次核對畫面。證據為 sony-ytxr16af/ 的 ui.log、main.png、ready.png、fetch.log、sent.hex、copy/MemoDB.pdb、ref.out、ref.err。
+- Verification: `python target/m7-pim/sony-check.py` PASS。內部執行一次 `pilot-link fetch --name MemoDB --output copy --port net:127.0.0.1 --timeout-secs 15`，退出 0，保存 1 庫，0 略過、0 失敗。原始快照及合成檔摘要不變。8098、8668、9225 及 14238 均無監聽或活動連線。
+- Verification: `/tmp/pilot-link-c.rVUbWk/source/src/pilot-memos -f target/m7-pim/sony-ytxr16af/copy/MemoDB.pdb` PASS，退出 0。六個 ReadRecord 回覆中 UID 5 為封存 0x08、分類 0。PDB 的 280 bytes AppInfo、UID 1、2、3、4、6 的順序、分類、屬性與正文（含單一結尾 NUL）均與來源相同。SHA-256 為 `d84b8b2baa4adf5b5a905ad6a64074bdb010c96d2d56f0930bbdab81ce9d81dd`，與 HandEra 修正版相同。僅正規化時間後，原版五筆輸出與期初對照完全相符。
+
+兩機的 Phase 01 參考資料已齊。Phase 02 依核准計畫驗證離線匯出只留下 UID 1、2、3、6，另略過私人 UID 4。此處未執行 Phase 03 發行矩陣，也未完成里程碑驗收。GPG 簽章仍待本機確認，尚未推送。

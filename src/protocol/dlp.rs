@@ -1083,11 +1083,7 @@ fn one(command: u8, bytes: &[u8]) -> Result<&[u8], Error> {
     }
 }
 
-fn read_db(
-    request: &mut Request<'_>,
-    header: Header,
-    abort_export: bool,
-) -> Result<Database, Error> {
+fn read_db(request: &mut Request<'_>, header: Header, for_export: bool) -> Result<Database, Error> {
     let name = &header.info.name;
     if name.is_empty() || name.len() > 31 {
         return Err(invalid(READ_DB_LIST, "invalid Palm name"));
@@ -1101,11 +1097,18 @@ fn read_db(
     let closed = request(CLOSE_DB, &[handle]).and_then(|r| expect_no_arguments(CLOSE_DB, &r));
     // A rejected reply still leaves the handheld waiting after CloseDB.
     // Write and verification sessions own their own EndOfSync.
-    if abort_export && closed.is_ok() && matches!(&result, Err(Error::InvalidResponse { .. })) {
+    if for_export && closed.is_ok() && matches!(&result, Err(Error::InvalidResponse { .. })) {
         let _ = request(END_OF_SYNC, &[0, 3]);
     }
-    let db = result?;
+    let mut db = result?;
     closed?;
+    if for_export {
+        // PDB stores the category in the low nibble, losing DLP's archive bit.
+        const DELETED_OR_ARCHIVED: u8 = 0x80 | 0x08;
+        db.items.retain(|item| {
+            !matches!(item, Item::Record { attributes, .. } if attributes & DELETED_OR_ARCHIVED != 0)
+        });
+    }
     Ok(db)
 }
 
@@ -1656,6 +1659,78 @@ mod tests {
             } else {
                 result.unwrap();
             }
+        }
+    }
+
+    #[test]
+    fn exports_skip_archived_and_deleted_records_not_high_categories() {
+        for profile in [false, true] {
+            let mut packet = page(0, false);
+            packet[13] = 8;
+            let mut request = |cmd, args: &[u8]| {
+                Ok(match cmd {
+                    READ_SYS_INFO => sysinfo_reply(true),
+                    OPEN_CONDUIT => vec![0xae, 0, 0, 0],
+                    READ_DB_LIST if args[3] == 0 => packet.clone(),
+                    READ_DB_LIST => vec![0x96, 0, 0, 5],
+                    OPEN_DB => vec![0x97, 1, 0, 0, 0x20, 1, 7],
+                    OPEN_INFO => vec![0xab, 1, 0, 0, 0x20, 2, 0, 5],
+                    APP | SORT => vec![cmd | 0x80, 0, 0, 5],
+                    RECORD => {
+                        let i = args[3];
+                        let (attr, cat) =
+                            [(0x80, 0), (0, 8), (8, 0), (0x10, 15), (0x88, 1)][i as usize];
+                        vec![
+                            0xa0,
+                            1,
+                            0,
+                            0,
+                            0x20,
+                            11,
+                            0,
+                            0,
+                            0,
+                            i + 1,
+                            0,
+                            i,
+                            0,
+                            1,
+                            attr,
+                            cat,
+                            i,
+                        ]
+                    }
+                    CLOSE_DB | END_OF_SYNC => vec![cmd | 0x80, 0, 0, 0],
+                    _ => panic!("unexpected command {cmd}"),
+                })
+            };
+            let mut pdb = Vec::new();
+            let save = |db: &Database| crate::palm_file::write_database(&mut pdb, db);
+            let skip = |_: &[u8], _: &str| panic!("unexpected exclusion");
+            if profile {
+                palm_desktop_backup(&mut request, save, skip)
+            } else {
+                retrieve(&mut request, Some(b"DB"), save, skip)
+            }
+            .unwrap();
+            let db = crate::palm_file::read_database(&pdb).unwrap();
+            assert_eq!(
+                db.items,
+                [
+                    Item::Record {
+                        uid: 2,
+                        attributes: 0,
+                        category: 8,
+                        data: vec![1]
+                    },
+                    Item::Record {
+                        uid: 4,
+                        attributes: 0x10,
+                        category: 15,
+                        data: vec![3]
+                    },
+                ]
+            );
         }
     }
 
