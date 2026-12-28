@@ -219,8 +219,9 @@ leave partial output. Exit codes match `file`.
 
 Both builds matched the original categories, subjects, bodies and order after
 excluding private notes and normalizing timestamps and platform line endings.
-The [verification record](doc/task/m7-pim.md) distinguishes these offline
-comparisons from the pending per-platform HotSync runs.
+On both platforms, we listed and fetched MemoDB over Direct Serial on the
+HandEra and Network HotSync on the Sony. After disconnecting, both commands
+exported the same four public notes from each copy. See the [test results](doc/task/m7-pim.md).
 
 ## Install and restore synthetic test databases
 
