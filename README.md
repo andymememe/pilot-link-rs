@@ -127,7 +127,7 @@ cargo run --bin pilot-link -- fetch --port COM13 --name MemoDB --output ./memo-0
 cargo run --bin pilot-link -- backup --port /dev/pts/1 --output ./backup-01
 ```
 
-`fetch` requires an exact, unique ASCII name (1–31 bytes). `backup` reads card 0 RAM, skipping Unsaved Preferences, system creators (`ppp_`, `u8EZ`, `PMHa`, `PMNe`, `Fnt1`, `modm`, `a68k`) and unsupported launchable PQA databases. It reports exclusions and counts. Both commands request read-only access **including private records**. Files are unencrypted. Protect incomplete directories just as carefully as successful backups.
+`fetch` requires an exact, unique ASCII name (1–31 bytes). `backup` reads card 0 RAM, skipping Unsaved Preferences, system creators (`ppp_`, `u8EZ`, `PMHa`, `PMNe`, `Fnt1`, `modm`, `a68k`) and unsupported launchable PQA databases. It reports exclusions and counts. Both commands request read-only access **including private records**. Like pilot-link 0.12.5, RAM database exports skip records marked deleted or archived by the handheld. Active records in categories 8 through 15 are kept. This also applies to the Palm Desktop backup profile. Files are unencrypted. Protect incomplete directories just as carefully as successful backups.
 
 Record databases produce PDB files and resource databases produce PRC files. Filename bytes outside ASCII letters, digits, spaces, hyphens and underscores use %HH escapes. The original database name stays in the header. Reserved names, case collisions and linked parent directories are rejected. The reader supports classic DLP items up to 65535 bytes and up to 64 MiB of data per database. It preserves Palm calendar fields without applying the host time zone.
 
@@ -189,6 +189,39 @@ Historical results for existing commands are separate from this inspection run.
 | `fetch`, `backup` | [Database transfers](doc/task/m4-database-backup.md), [network](doc/task/m6-transport-devices.md), [USB limitations](doc/task/m6.1-usb.md), [Bluetooth](doc/task/m6.2-bluetooth.md) |
 | `install`, `restore` | [Write workflows](doc/task/m5-install-restore-sync.md) |
 | `sync` | [Incremental sync](doc/task/m5.1-incremental-sync.md) |
+
+## Export Memo Pad notes offline
+
+After fetching MemoDB or backing it up, disconnect and run either command
+with the path to your copy. Both write the same mbox-style text to stdout.
+
+```sh
+./target/release/pilot-link memos --file ./records/MemoDB.pdb
+./target/release/pilot-link memos -f ./records/MemoDB.pdb
+```
+
+Only classic MemoDB (DATA/memo) is supported. Like pilot-memos 0.12.5,
+this keeps database order and prefixes each subject with the category.
+A first line of 40 bytes or more gets `...` after byte 40 in the subject.
+The body stays complete. Dates use UTC. This text format does not escape
+mailbox separators. Deleted records are skipped. Unlike the original offline
+command, this also skips private records. The backup can still contain them.
+
+Category names and notes must use printable ASCII. Notes may also contain
+tabs and LF. Invalid input fails before any output. A write failure can
+leave partial output. Exit codes match `file`.
+
+### Memo Pad compatibility with pilot-link 0.12.5
+
+| Original | Rust release builds | Verified offline inputs |
+| --- | --- | --- |
+| `pilot-memos -f FILE` | `memos -f FILE` and `memos --file FILE` on Windows GNU and Debian 13.8 WSL2 | Synthetic classic MemoDB files and copies fetched from CloudpilotEmu 2.3.0 HandEra 330 (Palm OS 3.5.2) and Sony CLIÉ T615C (4.1) |
+
+Both builds matched the original categories, subjects, bodies and order after
+excluding private notes and normalizing timestamps and platform line endings.
+On both platforms, we listed and fetched MemoDB over Direct Serial on the
+HandEra and Network HotSync on the Sony. After disconnecting, both commands
+exported the same four public notes from each copy. See the [test results](doc/task/m7-pim.md).
 
 ## Install and restore synthetic test databases
 
