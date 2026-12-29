@@ -66,3 +66,15 @@ ROM 0x03523000、DLP 1.2，14 筆相異 RAM 資料庫，含 MemoDB／DATA／memo
 離線 `python3 tools/test.py run trace --input target/m7-diagnostics/hand-df-zzrygi1d/bridge.log --json` PASS，退出 0，30 框、略過 0（hand-df-v2-trace.json、target/test-tools/trace-vn93fssx）。卡 0 的 78 bytes DLP 回覆與原版 hand-h36hb1pe 逐位元組相同，ROM 2,064,380、RAM 8,388,608、可用 7,818,328 bytes。預期正常結束並輸出報表。實際頁首 00 01 00 01 表示 more 非零，Rust 續查卡 1 收到 95 00 00 05。SDK 3.5 DLCommon.h 將 5 定義為 dlpRespErrNotFound。src/protocol/dlp.rs 的 storage_info 在 response 回傳錯誤時提前退出，未發出 EndOfSync。原版只查卡 0。尚無證據可將所有 NotFound 視為正常結束。
 
 本格 df 失敗，其餘三格仍為 UNVERIFIED。保留現有驗收條件。下一步先離線核對續讀終止條件與不完整回覆的界線，再用相同封包回歸；裝置複驗須另取確認。
+
+### HandEra df 續讀終止與離線回歸（2026-12-29）
+
+使用者核准離線診斷、修正及測試，明確不重跑模擬器。基準 `95305ab2dbc0d322b25a3782bab8ebc0adb85746`，期初只有未追蹤的 status.md。變更限 src/protocol/dlp.rs 與本紀錄，受測 dlp.rs SHA-256 為 `939b1b468a2a183cb7cc656413a202a52acd49e010be69e59a2afd1ac851b38f`。以下檔名相對於 `target/m7-diagnostics/offline-df/`。
+
+SDK 3.5 的 DLCommon.h 將 more 定義為非零續讀，列出 NotFound 為 ReadStorageInfo 可能錯誤，但未定義它必然代表結束。pilot-link 0.12.5 的 libpisock/dlp.c 讀偏移 0 或筆數大於 1 決定續讀，手上的單卡回覆讓原版停在卡 0。為保留真正的第二張卡，Rust 仍照 SDK 續讀。只有 ROM 0x03523000、DLP 1.2、卡 0 完整通過檢查後查卡 1，且收到無參數的四位元組 NotFound 時，才和正常末頁共用 EndOfSync。這是依觀測版本採用的相容處理，版本不能唯一識別機型。首張卡失敗、其他版本、後續更高卡號、其他狀態、夾帶參數、截斷及結束失敗仍報錯。
+
+用 hand-df-zzrygi1d/bridge.log 的 DLP 回覆在 127.0.0.1:14238 重播，對照組僅把 more 改成 0。修正前 Debian release 對照組成功，原始回覆則退出 1、狀態 5、stdout 空且未結束同步（replay-before.log）。以 git archive 的基準副本加入同一批新測試，`cargo test --offline --manifest-path target/m7-diagnostics/offline-df/base/Cargo.toml --lib storage_info` 退出 101，僅新增的成功案例因 ReadStorageInfo 狀態 5 失敗（storage-before.log）。
+
+Windows GNU 與 Debian 13.8 WSL2 PilotLinkM1、Rust 1.100.1，修正後 `cargo test --offline --lib storage_info` 各 4 項 PASS、`cargo test --offline --test df` 各 1 項 PASS、`python tools/test.py run quick --json`（Linux 用 python3，CARGO_NET_OFFLINE=true）各 77 項 PASS、`cargo build --offline --release --bin pilot-link` PASS，均退出 0，無編譯警告。見 storage、df、quick、release 各自的 -win.log、-linux.log 及 target/test-tools/quick-cd14j24a、target/test-tools/quick-ir22no26。rustfmt --check 與 git diff --check 通過。
+
+發行版離線入口使用 `python target/m7-diagnostics/offline-df/replay.py target/release/pilot-link.exe`（Windows，兩組退出 0，replay-win.log）。Debian 使用 `python3 target/m7-diagnostics/offline-df/replay.py /tmp/pilot-link-m7-target/release/pilot-link`，兩次埠預檢遇 TIME_WAIT，分別在對照組前及對照組通過後停止，腳本退出 1（replay-linux.log、replay-linux-clear.log）。確認 /proc/net/tcp 狀態 06 後等待釋放，以 `python3 target/m7-diagnostics/offline-df/captured-only.py /tmp/pilot-link-m7-target/release/pilot-link` 執行剩餘原始回覆案例，退出 0（replay-linux-captured.log）。兩平台均確認原始序列查卡 0、查卡 1、送出 EndOfSync 並收到合成的成功回覆，輸出 ROM 2,064,380、RAM 8,388,608、已用 570,280（6%）、可用 7,818,328 bytes，合計與原版相符。使用本機 NetSync 模擬對端，未啟動模擬器。原 HandEra 失敗紀錄保留，修正後的模擬器矩陣與重連仍為 UNVERIFIED，Phase 03 未結案。

@@ -787,13 +787,25 @@ fn begin_inventory(request: &mut Request<'_>) -> Result<SystemInfo, Error> {
 }
 
 fn storage_info(request: &mut Request<'_>) -> Result<Vec<StorageInfo>, Error> {
-    begin_inventory(request)?;
+    let system = begin_inventory(request)?;
     let mut cards = Vec::new();
     let mut start = 0;
     let bad = |reason| invalid(READ_STORAGE_INFO, reason);
     loop {
         let reply = request(READ_STORAGE_INFO, &[start, 0])?;
-        let args = response(READ_STORAGE_INFO, &reply)?;
+        let args = match response(READ_STORAGE_INFO, &reply) {
+            // HandEra 330 sets more on card 0, then returns bare NotFound for card 1.
+            Err(Error::Palm {
+                status: NOT_FOUND, ..
+            }) if start == 1
+                && reply.len() == 4
+                && system.rom_version == 0x03523000
+                && system.dlp_version == Some((1, 2)) =>
+            {
+                break;
+            }
+            other => other?,
+        };
         // DLP 1.1 adds a separate database-count argument.
         let page = match args.as_slice() {
             [page] => page,
@@ -845,13 +857,14 @@ fn storage_info(request: &mut Request<'_>) -> Result<Vec<StorageInfo>, Error> {
             return Err(bad("inconsistent storage page"));
         }
         if more == 0 {
-            finish(request)?;
-            return Ok(cards);
+            break;
         }
         start = last
             .checked_add(1)
             .ok_or_else(|| bad("card number overflow"))?;
     }
+    finish(request)?;
+    Ok(cards)
 }
 
 fn enumerate(request: &mut Request<'_>) -> Result<(SystemInfo, Vec<Header>), Error> {
@@ -1588,6 +1601,70 @@ mod tests {
                 free: 25
             })
         );
+    }
+
+    #[test]
+    fn storage_info_handera_probes_card_one_and_requires_finish() {
+        for status in [0, 2] {
+            let mut steps = [
+                (READ_SYS_INFO, &[0, 1, 0, 4][..], sysinfo_reply(true)),
+                (OPEN_CONDUIT, &[], vec![0xae, 0, 0, 0]),
+                (READ_STORAGE_INFO, &[0, 0], storage_page(&[0], true)),
+                (READ_STORAGE_INFO, &[1, 0], vec![0x95, 0, 0, 5]),
+                (END_OF_SYNC, &[0, 0], vec![0xaf, 0, 0, status]),
+            ]
+            .into_iter();
+            let result = storage_info(&mut |cmd, arg| {
+                let (expected, payload, reply) = steps.next().unwrap();
+                assert_eq!((cmd, arg), (expected, payload));
+                Ok(reply)
+            });
+            if status == 0 {
+                let cards = result.unwrap();
+                assert_eq!(cards.len(), 1);
+                assert_eq!(cards[0].card, 0);
+            } else {
+                assert!(matches!(
+                    result,
+                    Err(Error::Palm {
+                        command: "EndOfSync",
+                        status: 2
+                    })
+                ));
+            }
+            assert!(steps.next().is_none());
+        }
+    }
+
+    #[test]
+    fn storage_info_does_not_hide_other_lookup_errors() {
+        let missing = vec![0x95, 0, 0, 5];
+        let mut other_rom = sysinfo_reply(true);
+        other_rom[6] = 4;
+        for (info, first, last) in [
+            (sysinfo_reply(true), vec![], missing.clone()),
+            (other_rom, vec![0], missing.clone()),
+            (sysinfo_reply(false), vec![0], missing.clone()),
+            (sysinfo_reply(true), vec![0, 1], missing),
+            (sysinfo_reply(true), vec![0], vec![0x95, 0, 0, 2]),
+            (sysinfo_reply(true), vec![0], vec![0x95, 1, 0, 5, 32, 0]),
+            (sysinfo_reply(true), vec![0], vec![0x95, 0, 0]),
+        ] {
+            let mut replies = vec![info, vec![0xae, 0, 0, 0]];
+            if !first.is_empty() {
+                replies.push(storage_page(&first, true));
+            }
+            replies.push(last);
+            let mut replies = replies.into_iter();
+            assert!(
+                storage_info(&mut |cmd, _| {
+                    assert_ne!(cmd, END_OF_SYNC);
+                    Ok(replies.next().unwrap())
+                })
+                .is_err()
+            );
+            assert!(replies.next().is_none());
+        }
     }
 
     #[test]
