@@ -27,7 +27,7 @@ Status: In progress
 | CloudpilotEmu 2.3.0 | Windows GNU | Debian WSL2 |
 | --- | --- | --- |
 | HandEra 330／3.5.2 | Edge、SerialLoom COM7 ↔ COM13，同一隔離狀態 list → df → list，PASS | Chromium、Linux PTY，同一隔離狀態 list → df → list，PASS |
-| Sony CLIÉ T615C／4.1 | Edge 代理、NetSync，UNVERIFIED | Chromium 代理、NetSync，df 續讀 FAIL，末次 list 未執行 |
+| Sony CLIÉ T615C／4.1 | Edge 代理、NetSync，UNVERIFIED | Chromium 代理、NetSync，同一隔離狀態 list → df → list 通過，原版 df 對照待驗，整格 UNVERIFIED |
 
 待逐次確認。第一項為 Debian HandEra 隔離映像的原版單次 df 對照。裝置證據尚缺，實作回顧、技術驗證結案與使用者驗收均未完成。
 
@@ -178,3 +178,27 @@ Windows GNU 及 Debian 13.8 WSL2 PilotLinkM1（Rust 1.100.1）各執行 `cargo t
 **控制腳本。** 保留原失敗現場，下次以本機 `target/m7-diagnostics/linux-sony-v2/start.py linux` 建立新的 session-* 目錄。matrix.cjs 在已有工作階段的驗證失敗時停止操作，嘗試保存 failed.json 及失敗截圖，保留原 Chromium 頁面和代理。後續步驟授權不會觸發重試。只在明確要求釋放後，於該次目錄建立內容匹配 session.id 的 release-failed，才執行清理，仍回報失敗。正常完成照常釋放。保留的是運行中的實例，無法抵抗瀏覽器、控制程序或 WSL 終止。腳本和替身測試沿用本機 target/ 慣例，未納管。
 
 `node target/m7-diagnostics/offline-sony/controller-test.cjs target/m7-diagnostics/linux-sony/matrix.cjs` 重現舊版提前關閉（退出 1，controller-original.log）。同命令改用 linux-sony-v2/matrix.cjs 退出 0（controller-v2.log），以記憶體替身驗證 df 失敗、前後清單不符、全程成功，含拒絕錯誤釋放識別及不自動重試。初版替身漏了 pid，修正替身後同時重測新舊版。Node、Python 和 Bash 語法檢查通過。未啟動 Chromium、代理或模擬器，未執行 HotSync。保留既有矩陣失敗紀錄，修正後 Sony 實際重連及保留狀態仍為 UNVERIFIED。下一輪須另取各次授權。
+
+### Debian Sony CLIÉ T615C 修正後同一隔離狀態重連，第 1 步（2026-12-29）
+
+使用者核准第一步單次 list，基準 `e1c59aa`，期初僅未追蹤的 status.md。Debian 13.8 WSL2 PilotLinkM1、Chromium 156.0.8078.129、CloudpilotEmu 2.3.0、Sony CLIÉ T615C／Palm OS 4.1、DLP 1.2。使用原始 sony-test-browser.json 的新隔離副本，無卡、防寫不適用，未匯入其他資料庫。快照 SHA-256 前後均為 `8ab435b4c9fdce60b5e3c58bd0b474990d1f9f98e8024bd23d1b064e0bfd6009`。Linux `cargo build --offline --release --bin pilot-link` 退出 0，執行檔 SHA-256 為 `4261ba36afc009564d17848e54c8bbee6486139c00fd23c7696f1dbda9994ea9`。
+
+`python -B -u target/m7-diagnostics/linux-sony-v2/start.py linux` 啟動新版控制腳本。經本機代理 127.0.0.1:8668 連至 14238，僅執行一次 `/tmp/pilot-link-m7-target/release/pilot-link list --port net:127.0.0.1 --timeout-secs 15`，退出 0。ROM 0x04103000、24 筆相異 RAM 資料庫，含唯一 MemoDB／DATA／memo。626 bytes 的 stdout 和上一輪查詢前清單逐位元組相同，SHA-256 為 `a8f3d75584906800a445bcb95c36812ca0ecbf154520a55543a470832b98b369`。
+
+本機證據在 `target/m7-diagnostics/linux-sony-v2/session-lsbpt553/`。before.wire 核對 ReadSysInfo、OpenConduit、三次 ReadDBList 和成功的 EndOfSync。見 before.log、before.err、before-end.png、proxy.log、ui.log。代理連線 0 已關閉，14238 已釋放。保留同一 Chromium 頁面、代理及控制程序，等候 authorize-df。續接前核對此目錄的 processes.json、boot.id、starts、session.id、ui.log 及監聽狀態。尚未授權或執行 df 及末次 list。重連測試組尚未完成，保留上次失敗紀錄。
+
+### Debian Sony CLIÉ T615C 修正後同一隔離狀態重連，第 2 步（2026-12-29），PASS
+
+使用者核准第二步單次 df。沿用第 1 步的 `e1c59aa`、Debian 13.8 WSL2 PilotLinkM1、Chromium 156.0.8078.129、CloudpilotEmu 2.3.0、Sony CLIÉ T615C／Palm OS 4.1、DLP 1.2，無卡、防寫不適用。操作前後確認 WSL 開機識別、代理與控制程序啟動時間、瀏覽器頁面識別、原始快照及修正版執行檔雜湊一致。未重載快照。透過 127.0.0.1:8668 連至 14238，僅執行一次 `/tmp/pilot-link-m7-target/release/pilot-link df --port net:127.0.0.1 --timeout-secs 15`，退出 0。
+
+本機證據位於 `target/m7-diagnostics/linux-sony-v2/session-lsbpt553/`。df.wire 顯示 NetSync 交握後僅有 ReadSysInfo、OpenConduit、ReadStorageInfo 卡 0、卡 1、EndOfSync。卡 0 的 88 bytes 與修正前的 linux-sony/session/df.wire 完全相同。卡 1 回覆 95 00 00 05 後正常結束同步，回覆 af 00 00 00。依封包獨立換算 ROM 4,030,460、RAM 8,388,608、已用 1,645,154（19%）、可用 6,743,454、合計 12,419,068、合計已用 5,675,614 bytes，與 df.log 一致。另見 df.err、df-end.png、ui.log 和 proxy.log。代理連線 1 已關閉，14238 已釋放。
+
+原 Chromium 頁面及代理保留，控制程序等待 authorize-after。尚未執行末次 list。須另取單次確認後核對同一工作階段，再比較前後清單與檢查釋放。Sony 原版 df 對照仍待驗，整格尚未結案。
+
+### Debian Sony CLIÉ T615C 修正後同一隔離狀態重連，第 3 步及重連結果（2026-12-29），PASS
+
+使用者核准末次單次 list。沿用 `e1c59aa`、Debian 13.8 WSL2 PilotLinkM1、Chromium 156.0.8078.129、CloudpilotEmu 2.3.0、Sony CLIÉ T615C／Palm OS 4.1、DLP 1.2，無擴充卡、防寫不適用。先核對 WSL 開機識別、程序啟動時間、監聽狀態、執行檔與前兩步輸出雜湊。控制程序在操作前後核對原頁面識別，全程未重載快照。經本機 8668 代理連至 14238，只執行一次 `/tmp/pilot-link-m7-target/release/pilot-link list --port net:127.0.0.1 --timeout-secs 15`，退出 0。
+
+在 `target/m7-diagnostics/linux-sony-v2/session-lsbpt553/` 直接比對 before.log 與 after.log，兩份各 626 bytes，SHA-256 均為 `a8f3d75584906800a445bcb95c36812ca0ecbf154520a55543a470832b98b369`。24 筆相異 RAM 資料庫的名稱、類型、建立者、順序及輸出完全一致，未比對庫內記錄。離線核對 before.wire、df.wire、after.wire，兩次 list 各有三次 ReadDBList，df 只有兩次 ReadStorageInfo 及共同的 ReadSysInfo、OpenConduit、EndOfSync。三次均收到 af 00 00 00。proxy.log 顯示三條獨立連線 0、1、2 依序建立及關閉。另見 after.err、after-end.png、ui.log 及上一層 run.log。
+
+控制流程正常釋放，原 Chromium、代理及控制程序均退出，8098、8668、9225、14238 無監聽，原快照 SHA-256 未變。修正後 Rust NetSync 重連通過。Sony 原版 df 仍需另取當次授權，在同一起始映像的隔離副本對照。Debian Sony 整格仍為 UNVERIFIED，Phase 03 未結案。
