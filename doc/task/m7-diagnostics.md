@@ -44,3 +44,17 @@ Status: In progress
 從 bridge.log 第 25 行獨立讀取 ROM 2,064,380、RAM 8,388,608、可用 7,818,328 bytes，算得已用 570,280（6%）、合計 10,452,988、合計已用 2,634,660，均符合原版。回覆頁首為 `00 01 00 01`，SDK 的 more 非零，原版只要求卡 0。Rust 會要求下一頁，後續回覆未知，不據此修改解析或宣告通過。
 
 第 28 行 EndOfSync 成功、第 29 行為主機 ACK，第 31 行起見 HTTP GET 回覆 BrokenPipeError（serial-bridge.py 第 41、86 行）。停止，未重試。PTY 已消失，127.0.0.1:8103 拒絕連線。離線 `python3 tools/test.py run trace --input target/m7-diagnostics/hand-h36hb1pe/bridge.log --json` PASS，退出 0，34 框、略過 0（hand-ref-trace.json、target/test-tools/trace-e_rtafdz）。本次用了較早的 PIM 腳本，未等待輪詢結束。現象符合[先前關閉時序實驗](m7-pim.md#brokenpipeerror-原因調查2026-12-27)，本次未直接觀察關閉瞬間。後續改用 PIM 已驗證的等待輪詢方式，須另取一次操作確認。四格仍為 UNVERIFIED。
+
+### Debian HandEra list 前置檢查中止，2026-12-29
+
+使用者核准單次 list。基準 `017ab3e`，Debian 13.8 WSL2 PilotLinkM1、Chromium、CloudpilotEmu 2.3.0、HandEra 330／3.5.2 隔離映像，無卡，防寫不適用。`wsl -d PilotLinkM1 -- python3 target/m7-diagnostics/hand-list.py list` 退出 1。首次無卡及機型檢查通過，但 list-browser.py 第 82 行將 Promise 直接取反，導致第二次檢查失敗。CLI 未啟動，無 list 退出碼，橋接紀錄中雙向資料框均為 0。異常離開時未執行等待輪詢，出現 GET BrokenPipeError。已確認 /dev/pts/1 消失、8103 拒絕連線，未重試。證據為 hand-list-run.log、hand-list-fctyxebz/{bridge.log,screen.png}。
+
+CloudpilotEmu 的 cloudpilot-emu.d.ts 第 232 行宣告 isCardMounted() 回傳 Promise<boolean>。保留原腳本，離線準備 hand-list-v2.py 及 list-browser-v2.py，先 await 再取反，並在 finally 等候輪詢。`node target/m7-diagnostics/list-check.cjs` 在合成 Promise 重現原誤判，修正後無卡、有卡、橋接停用三例符合預期（list-check.log）。兩個 v2 腳本語法檢查通過，尚未執行裝置操作。list 仍為 UNVERIFIED，下一步需重新確認單次 list。Phase 03 未完成。
+
+### Debian HandEra 查詢前的 list，2026-12-29
+
+使用者重新核准單次 list。受測提交 `017ab3e`（程式同 `6324bde`），Debian 13.8 WSL2 PilotLinkM1、Chromium、CloudpilotEmu 2.3.0、HandEra 330／Palm OS 3.5.2，隔離映像 target/m4/fixture.bin，無擴充卡，防寫不適用。執行 `wsl -d PilotLinkM1 -- python3 target/m7-diagnostics/hand-list-v2.py list`，僅一次 `/tmp/pilot-link-m7-target/release/pilot-link list --port /dev/pts/1 --timeout-secs 8`，兩者退出 0。輪詢正常結束，橋接紀錄無例外，PTY 已釋放，8103 已關閉。
+
+ROM 0x03523000、DLP 1.2，14 筆相異 RAM 資料庫，含 MemoDB／DATA／memo。從 ROM 標頭到結尾與 M7 PIM 的 /tmp/m7-pim-hand-xb6wx1sv/list.log 逐位元組相同。本次 stdout SHA-256 為 `9831463072c2839e355001fb6cbd1afa843dda52c923f51a9a55ccbf68428d16`。證據見 hand-list-v2-run.log、hand-list-jyjnsgux/{list.log,list.err,bridge.log,screen.png}。
+
+`python3 tools/test.py run trace --input target/m7-diagnostics/hand-list-jyjnsgux/bridge.log --json` PASS，退出 0，34 框、略過 0，EndOfSync 成功。證據見 hand-list-v2-trace.json、target/test-tools/trace-fjmw2ydv。此清單作為查詢前基準。本次未跑 Rust df 或查詢後重連，四格仍為 UNVERIFIED。下一步另取 Debian HandEra 單次 Rust df 確認，觀察續讀回覆。
