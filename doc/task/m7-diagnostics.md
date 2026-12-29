@@ -1,0 +1,11 @@
+# M7 第五批｜內建儲存空間診斷
+
+2026-12-29 使用者核准[計畫](../milestone/m7-diagnostics.md)與 Phase 01 至 03。分支 `codex/m7-diagnostics`，基準 `3d4fa8dc5d743fbdeca7d482b2dc658d4021f5d1`。期初只有未追蹤的 status.md，依 AGENTS.md「Local status.md in Harness checks」確認摘要及副本符合計畫。核准路徑見計畫。證據根目錄 `target/m7-diagnostics/`，planning.json 規劃檢查 PASS。Windows GNU 與 Debian 13.8 WSL2 PilotLinkM1 均用 Rust 1.100.1，Linux 使用 /tmp/pilot-link-m11.YDKEXM/{cargo,rustup} 和 CARGO_TARGET_DIR=/tmp/pilot-link-m7-target。
+
+## Phase 01 協定與對照
+
+Status: Complete
+
+Verification: `make -C /tmp/pilot-link-c.rVUbWk/source/src pilot-dlpsh` PASS（Debian，build-ref.log），確認版本 0.12.5。HandEra 的 target/m4/fixture.bin、Sony 的 sony-test-browser.json SHA-256 與 M7 PIM 腳本基準一致。Palm SDK 4 DLCommon.h 的 lastCardNo 和 more 分別在偏移 0 和 1，原版 libpisock/dlp.c 把偏移 0 當續讀旗標。依 SDK 解析整頁與可選的 20 bytes 延伸參數。
+
+Verification: `cargo test storage_info` PASS，兩平台各 2 項，退出 0，storage-win.log、storage-linux.log。涵蓋多卡、跨頁、長度與容量錯誤、卡號停滯、溢位及結束失敗。下一組以 CLI 測單卡、百分比和大數輸出。尚未連接裝置。

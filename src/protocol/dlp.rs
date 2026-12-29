@@ -25,6 +25,7 @@ const VOLUMES: u8 = 0x55;
 const VOL_INFO: u8 = 0x56;
 const LABEL: u8 = 0x57;
 const READ_SYS_INFO: u8 = 0x12;
+const READ_STORAGE_INFO: u8 = 0x15;
 const READ_DB_LIST: u8 = 0x16;
 const OPEN_DB: u8 = 0x17;
 const CREATE_DB: u8 = 0x18;
@@ -49,6 +50,14 @@ const BATCH: u8 = 0x20;
 pub struct SystemInfo {
     pub rom_version: u32,
     pub dlp_version: Option<(u16, u16)>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct StorageInfo {
+    pub card: u8,
+    pub rom: u32,
+    pub ram: u32,
+    pub free: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -677,6 +686,10 @@ impl ReadSession {
             with_vfs_file(request, cards, path, directory)
         })
     }
+
+    pub fn storage_info(mut self, timeout: Duration) -> Result<Vec<StorageInfo>, Error> {
+        storage_info(&mut self.requests(timeout))
+    }
 }
 
 #[test]
@@ -771,6 +784,74 @@ fn begin_inventory(request: &mut Request<'_>) -> Result<SystemInfo, Error> {
     expect_no_arguments(OPEN_CONDUIT, &request(OPEN_CONDUIT, &[])?)?;
 
     Ok(system)
+}
+
+fn storage_info(request: &mut Request<'_>) -> Result<Vec<StorageInfo>, Error> {
+    begin_inventory(request)?;
+    let mut cards = Vec::new();
+    let mut start = 0;
+    let bad = |reason| invalid(READ_STORAGE_INFO, reason);
+    loop {
+        let reply = request(READ_STORAGE_INFO, &[start, 0])?;
+        let args = response(READ_STORAGE_INFO, &reply)?;
+        // DLP 1.1 adds a separate database-count argument.
+        let page = match args.as_slice() {
+            [page] => page,
+            [page, counts] if counts.len() == 20 => page,
+            _ => return Err(bad("invalid storage arguments")),
+        };
+        let Some((&[last, more, _, count], mut entries)) = page.split_first_chunk::<4>() else {
+            return Err(bad("short storage header"));
+        };
+        if count == 0 {
+            return Err(bad("empty storage page"));
+        }
+        for _ in 0..count {
+            let Some(&size) = entries.first() else {
+                return Err(bad("missing card"));
+            };
+            let (entry, rest) = entries
+                .split_at_checked(usize::from(size))
+                .ok_or_else(|| bad("truncated card"))?;
+            if size < 26
+                || size % 2 != 0
+                || 26 + usize::from(entry[24]) + usize::from(entry[25]) > entry.len()
+            {
+                return Err(bad("invalid card size"));
+            }
+            let card = entry[1];
+            if card < start
+                || cards
+                    .last()
+                    .is_some_and(|prev: &StorageInfo| prev.card >= card)
+            {
+                return Err(bad("card number did not advance"));
+            }
+            let rom = u32::from_be_bytes(entry[12..16].try_into().unwrap());
+            let ram = u32::from_be_bytes(entry[16..20].try_into().unwrap());
+            let free = u32::from_be_bytes(entry[20..24].try_into().unwrap());
+            if free > ram {
+                return Err(bad("free RAM exceeds total RAM"));
+            }
+            cards.push(StorageInfo {
+                card,
+                rom,
+                ram,
+                free,
+            });
+            entries = rest;
+        }
+        if !entries.is_empty() || cards.last().unwrap().card != last {
+            return Err(bad("inconsistent storage page"));
+        }
+        if more == 0 {
+            finish(request)?;
+            return Ok(cards);
+        }
+        start = last
+            .checked_add(1)
+            .ok_or_else(|| bad("card number overflow"))?;
+    }
 }
 
 fn enumerate(request: &mut Request<'_>) -> Result<(SystemInfo, Vec<Header>), Error> {
@@ -1391,6 +1472,7 @@ fn command_name(command: u8) -> &'static str {
         VOL_INFO => "VFSVolumeInfo",
         LABEL => "VFSVolumeGetLabel",
         READ_SYS_INFO => "ReadSysInfo",
+        READ_STORAGE_INFO => "ReadStorageInfo",
         READ_DB_LIST => "ReadDBList",
         OPEN_DB => "OpenDB",
         CREATE_DB => "CreateDB",
@@ -1452,6 +1534,104 @@ mod tests {
             reply.extend(EXTENDED);
         }
         reply
+    }
+
+    fn storage_page(numbers: &[u8], more: bool) -> Vec<u8> {
+        let mut p = vec![
+            0x95,
+            2,
+            0,
+            0,
+            32,
+            (4 + 28 * numbers.len()) as u8,
+            *numbers.last().unwrap(),
+            more as u8,
+            0,
+            numbers.len() as u8,
+        ];
+        for &number in numbers {
+            p.extend([28, number]);
+            p.extend([0; 10]);
+            p.extend(u32::MAX.to_be_bytes());
+            p.extend(100u32.to_be_bytes());
+            p.extend(25u32.to_be_bytes());
+            p.extend([1, 0, b'A', 0]);
+        }
+        p.extend([33, 20]);
+        p.extend([0; 20]);
+        p
+    }
+
+    #[test]
+    fn storage_info_reads_all_cards_and_finishes() {
+        let mut steps = [
+            (READ_SYS_INFO, &[0, 1, 0, 4][..], sysinfo_reply(true)),
+            (OPEN_CONDUIT, &[], vec![0xae, 0, 0, 0]),
+            (READ_STORAGE_INFO, &[0, 0], storage_page(&[0, 1], true)),
+            (READ_STORAGE_INFO, &[2, 0], storage_page(&[2], false)),
+            (END_OF_SYNC, &[0, 0], vec![0xaf, 0, 0, 0]),
+        ]
+        .into_iter();
+        let cards = storage_info(&mut |cmd, arg| {
+            let (expected, payload, reply) = steps.next().unwrap();
+            assert_eq!((cmd, arg), (expected, payload));
+            Ok(reply)
+        })
+        .unwrap();
+        assert!(steps.next().is_none());
+        assert_eq!(
+            cards,
+            [0, 1, 2].map(|card| StorageInfo {
+                card,
+                rom: u32::MAX,
+                ram: 100,
+                free: 25
+            })
+        );
+    }
+
+    #[test]
+    fn storage_info_rejects_invalid_pages_and_failed_finish() {
+        for (index, value) in [(9, 0), (10, 30), (34, 8), (33, 101), (6, 1), (7, 1)] {
+            let mut page = storage_page(&[0], false);
+            page[index] = value;
+            let mut replies = [
+                sysinfo_reply(false),
+                vec![0xae, 0, 0, 0],
+                page,
+                storage_page(&[0], false),
+            ]
+            .into_iter();
+            assert!(
+                storage_info(&mut |cmd, _| {
+                    assert_ne!(cmd, END_OF_SYNC);
+                    Ok(replies.next().unwrap())
+                })
+                .is_err()
+            );
+        }
+        for (page, expected) in [
+            (storage_page(&[0, 0], false), READ_STORAGE_INFO),
+            (storage_page(&[255], true), READ_STORAGE_INFO),
+            (storage_page(&[0], false), END_OF_SYNC),
+        ] {
+            let mut replies = [
+                sysinfo_reply(false),
+                vec![0xae, 0, 0, 0],
+                page,
+                vec![0xaf, 0, 0, 2],
+            ]
+            .into_iter();
+            let mut last = 0;
+            assert!(
+                storage_info(&mut |cmd, _| {
+                    last = cmd;
+                    Ok(replies.next().unwrap())
+                })
+                .is_err()
+            );
+            assert_eq!(last, expected);
+        }
     }
 
     #[test]
