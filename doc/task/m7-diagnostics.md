@@ -26,7 +26,7 @@ Status: In progress
 
 | CloudpilotEmu 2.3.0 | Windows GNU | Debian WSL2 |
 | --- | --- | --- |
-| HandEra 330／3.5.2 | Edge、SerialLoom COM7 ↔ COM13，UNVERIFIED | Chromium、Linux PTY，UNVERIFIED |
+| HandEra 330／3.5.2 | Edge、SerialLoom COM7 ↔ COM13，UNVERIFIED | Chromium、Linux PTY，查詢前 list 與修正後 df 通過，重連 list 待驗，整格 UNVERIFIED |
 | Sony CLIÉ T615C／4.1 | Edge 代理、NetSync，UNVERIFIED | Chromium 代理、NetSync，UNVERIFIED |
 
 待逐次確認。第一項為 Debian HandEra 隔離映像的原版單次 df 對照。裝置證據尚缺，實作回顧、技術驗證結案與使用者驗收均未完成。
@@ -78,3 +78,13 @@ SDK 3.5 的 DLCommon.h 將 more 定義為非零續讀，列出 NotFound 為 Read
 Windows GNU 與 Debian 13.8 WSL2 PilotLinkM1、Rust 1.100.1，修正後 `cargo test --offline --lib storage_info` 各 4 項 PASS、`cargo test --offline --test df` 各 1 項 PASS、`python tools/test.py run quick --json`（Linux 用 python3，CARGO_NET_OFFLINE=true）各 77 項 PASS、`cargo build --offline --release --bin pilot-link` PASS，均退出 0，無編譯警告。見 storage、df、quick、release 各自的 -win.log、-linux.log 及 target/test-tools/quick-cd14j24a、target/test-tools/quick-ir22no26。rustfmt --check 與 git diff --check 通過。
 
 發行版離線入口使用 `python target/m7-diagnostics/offline-df/replay.py target/release/pilot-link.exe`（Windows，兩組退出 0，replay-win.log）。Debian 使用 `python3 target/m7-diagnostics/offline-df/replay.py /tmp/pilot-link-m7-target/release/pilot-link`，兩次埠預檢遇 TIME_WAIT，分別在對照組前及對照組通過後停止，腳本退出 1（replay-linux.log、replay-linux-clear.log）。確認 /proc/net/tcp 狀態 06 後等待釋放，以 `python3 target/m7-diagnostics/offline-df/captured-only.py /tmp/pilot-link-m7-target/release/pilot-link` 執行剩餘原始回覆案例，退出 0（replay-linux-captured.log）。兩平台均確認原始序列查卡 0、查卡 1、送出 EndOfSync 並收到合成的成功回覆，輸出 ROM 2,064,380、RAM 8,388,608、已用 570,280（6%）、可用 7,818,328 bytes，合計與原版相符。使用本機 NetSync 模擬對端，未啟動模擬器。原 HandEra 失敗紀錄保留，修正後的模擬器矩陣與重連仍為 UNVERIFIED，Phase 03 未結案。
+
+### Debian HandEra 修正後單次 Rust df（2026-12-29），PASS
+
+使用者再次核准單次 Rust df。受測提交 `c33ecf911cb0ea799e756ac0c0f71243f1cafa41`。Debian 13.8 WSL2 PilotLinkM1、Rust 1.100.1，`cargo build --offline --release --bin pilot-link` 退出 0，執行檔 SHA-256 為 `a69a51820394b3059049a8d85c4b4255782bbc174888ecd3564999a22abaa317`。Chromium、CloudpilotEmu 2.3.0、HandEra 330／Palm OS 3.5.2、DLP 1.2，沿用隔離映像 target/m4/fixture.bin，無擴充卡，防寫不適用。
+
+`wsl -d PilotLinkM1 -- python3 target/m7-diagnostics/hand-df-v2.py df` 僅執行一次 `/tmp/pilot-link-m7-target/release/pilot-link df --port /dev/pts/1 --timeout-secs 8`，腳本與 CLI 均退出 0。輪詢結束，橋接無例外，PTY 及 8103 釋放。證據見 df-c33ecf9-run.log、hand-df-dswbg5qx/{df.log,df.err,bridge.log,screen.png}。
+
+`python3 tools/test.py run trace --input target/m7-diagnostics/hand-df-dswbg5qx/bridge.log --json` PASS，退出 0，34 框、略過 0（df-c33ecf9-trace.json、target/test-tools/trace-cacbmjzf）。離線檢視時先區分 CMP 交握，後續 DLP 命令依序為 ReadSysInfo、OpenConduit、ReadStorageInfo 卡 0、卡 1、EndOfSync。無寫入、資料庫列舉或 VFS 操作。卡 1 回覆 95 00 00 05，結束同步回覆 af 00 00 00。卡 0 的 78 bytes 與原版及修正前完全相同。獨立計算及比對原版報表均一致，ROM 2,064,380、RAM 8,388,608、已用 570,280（6%）、可用 7,818,328、合計 10,452,988、合計已用 2,634,660 bytes。
+
+未執行查詢後 list。此腳本已關閉隔離工作階段，重新載入原始映像只能驗證新工作階段，無法證明本次查詢後的 RAM 清單不變。後續須在同一隔離狀態保留查詢前後清單及重連證據，逐次取得授權。Phase 03 尚未完成。
