@@ -26,7 +26,7 @@ Status: In progress
 
 | CloudpilotEmu 2.3.0 | Windows GNU | Debian WSL2 |
 | --- | --- | --- |
-| HandEra 330／3.5.2 | Edge、SerialLoom COM7 ↔ COM13，UNVERIFIED | Chromium、Linux PTY，同一隔離狀態 list → df → list，PASS |
+| HandEra 330／3.5.2 | Edge、SerialLoom COM7 ↔ COM13，同一隔離狀態 list → df → list，PASS | Chromium、Linux PTY，同一隔離狀態 list → df → list，PASS |
 | Sony CLIÉ T615C／4.1 | Edge 代理、NetSync，UNVERIFIED | Chromium 代理、NetSync，UNVERIFIED |
 
 待逐次確認。第一項為 Debian HandEra 隔離映像的原版單次 df 對照。裝置證據尚缺，實作回顧、技術驗證結案與使用者驗收均未完成。
@@ -112,3 +112,35 @@ Windows GNU 與 Debian 13.8 WSL2 PilotLinkM1、Rust 1.100.1，修正後 `cargo t
 `python3 tools/test.py run trace --input target/m7-diagnostics/hand-reconnect/session/after.trace --json` PASS，退出 0，34 框、略過 0。原始證據見 hand-reconnect/ 的 after-trace.json、session/after.{log,err,trace} 和 target/test-tools/trace-cklck31m。三段 trace 串接與完整 bridge.log 逐位元組一致，共 102 框。每次均有獨立 CMP 交握及成功的 EndOfSync。最後輪詢完成，Chromium 和控制程序退出，PTY 已釋放，8103 關閉，run.err 為空。
 
 直接比對 session/before.log 和 session/after.log，兩份各 412 bytes，14 筆相異 RAM 資料庫的名稱、類型、建立者及順序完全一致，SHA-256 均為 `9831463072c2839e355001fb6cbd1afa843dda52c923f51a9a55ccbf68428d16`。此結果確認資料庫清單未變，未檢查庫內記錄。Debian HandEra 這一格完成，另三格 UNVERIFIED，Phase 03 尚未結案。
+
+### Windows HandEra 第一次 list 啟動前中止（2026-12-29）
+
+使用者核准同一隔離狀態重連的第一個 list。基準 `2fe16a5`，期初只有未追蹤的 status.md。Windows GNU `cargo build --offline --release --bin pilot-link` 退出 0（windows-hand-build.log）。啟動現有 SerialLoom，唯一的自動配對為虛擬 COM7 ↔ COM13，兩端均已連上，未改設定。預定使用 Edge、CloudpilotEmu 2.3.0、HandEra 330／3.5.2，無卡、防寫不適用。
+
+`node target/m7-diagnostics/win-reconnect/start.cjs COM7 COM13` 退出 1。腳本的 PYTHONPATH 多往上一層，橋接器在匯入 serial 時停止，未開啟串列埠、未啟動 Edge、未執行 HotSync 或 CLI。控制程序退出，8097 無監聽，SerialLoom 保持運行。見 win-reconnect/run.log、run.err、session/bridge.log。沒有模擬器狀態可續接。
+
+保留原始腳本，另於 win-reconnect-v2/start.cjs 改由儲存庫根目錄解析 target/m2-windows-runtime/pyserial。node --check 通過，僅以 CHECK_IMPORT_ONLY=1 做離線匯入檢查，退出 0，確認同一子程序環境可載入 pyserial 3.5（win-reconnect-v2/import.log），未建立 session。未自動重試。第一步仍為 UNVERIFIED，待重新確認單次 list 後再啟動並保留隔離狀態。
+
+### Windows HandEra 同一隔離狀態重連，第 1 步（2026-12-29）
+
+使用者重新核准第一步單次 list。基準 `2fe16a5`，沿用前次啟動失敗紀錄及未追蹤的 status.md。Windows GNU、Edge 159.0.4402.78、CloudpilotEmu 2.3.0、HandEra 330／Palm OS 3.5.2、DLP 1.2，target/m4/fixture.bin 隔離副本，無卡、防寫不適用。確認 SerialLoom 原虛擬配對 COM7 ↔ COM13 及兩端識別。pyserial 3.5 匯入成功。release 執行檔 SHA-256 為 `a13343860cf923a9adf1f61117d68b85bfbc9db99387b3e161ca7c15c8cde80d`。
+
+`node target/m7-diagnostics/win-reconnect-v2/start.cjs COM7 COM13` 啟動橋接及隔離工作階段，僅執行一次 `pilot-link.exe list --port COM13 --timeout-secs 15`，退出 0，EndOfSync 成功。14 筆相異 RAM 資料庫，stdout 與 Debian 同映像基準逐位元組一致，SHA-256 為 `9831463072c2839e355001fb6cbd1afa843dda52c923f51a9a55ccbf68428d16`。離線 `python tools/test.py run trace --input target/m7-diagnostics/win-reconnect-v2/session/before.trace --json` PASS，退出 0，34 框，略過 0。見 win-reconnect-v2/ 的 run.log、session/before.{log,err,trace}、before-trace.json 及 target/test-tools/trace-7xeg9vxw。
+
+Edge 中的 emulator.pause() 已完成，控制程序等待 authorize-df。續接前核對本機 identity.json、processes.json、bridge-worker.json、run.log 和兩端虛擬埠。Python 啟動器的子程序實際監聽 127.0.0.1:8097、持有 COM7，結束時須核對子程序及橋接釋放。尚未執行 df 或末次 list，分別等候當次授權。保留原工作階段，不重載映像。重連測試組未完成。
+
+### Windows HandEra 同一隔離狀態重連，第 2 步（2026-12-29）
+
+使用者核准單次 df。沿用第 1 步的 `2fe16a5`、Windows GNU、Edge 159.0.4402.78、CloudpilotEmu 2.3.0、HandEra 330／Palm OS 3.5.2、DLP 1.2，無擴充卡，防寫不適用。操作前後確認控制程序、Edge、SerialLoom、Python 啟動器與橋接子程序的身分和啟動時間、8097 監聽者、COM7 ↔ COM13 識別及執行檔一致。控制程序核對同一頁面與模擬器實例後恢復，未重載映像。橋接 COM7，僅執行一次 `pilot-link.exe df --port COM13 --timeout-secs 15`，退出 0。
+
+`python tools/test.py run trace --input target/m7-diagnostics/win-reconnect-v2/session/df.trace --json` PASS，退出 0，34 框、略過 0。CMP 後依序為 ReadSysInfo、OpenConduit、ReadStorageInfo 卡 0 和卡 1、EndOfSync。卡 0 的 78 bytes 與原版完全相同。卡 1 的 NotFound 後收到成功的 EndOfSync。ROM 2,064,380、RAM 8,388,608、已用 570,280（6%）、可用 7,818,328 bytes，報表與 Debian 逐位元組一致。證據見 win-reconnect-v2/ 的 run.log、df-trace.json、session/df.{log,err,trace} 及 target/test-tools/trace-_yxdrmgs。
+
+CLI 已退出，同一 Edge 模擬器已暫停，串列橋接保留。控制程序等候 authorize-after，尚未執行末次 list。第 3 步須另取確認，核對原工作階段後再比對前後清單，結束時檢查橋接子程序、監聽埠及虛擬埠釋放。測試組未結案。
+
+### Windows HandEra 同一隔離狀態重連，第 3 步與整格結果（2026-12-29），PASS
+
+使用者核准第三步單次 list。沿用 `2fe16a5`、Windows GNU、Edge 159.0.4402.78、CloudpilotEmu 2.3.0、HandEra 330／Palm OS 3.5.2、DLP 1.2，無擴充卡，防寫不適用。恢復前核對五個程序的身分及啟動時間、8097 監聽者、SerialLoom COM7 ↔ COM13 虛擬配對及執行檔。控制程序核對原頁面識別及模擬器實例，未重載映像。橋接 COM7，僅執行一次 `pilot-link.exe list --port COM13 --timeout-secs 15`，退出 0。
+
+`python tools/test.py run trace --input target/m7-diagnostics/win-reconnect-v2/session/after.trace --json` PASS，退出 0，34 框、略過 0。三段 trace 串接與完整 bridge.log 逐位元組相同，共 102 框。每段都有獨立 CMP 交握、ReadSysInfo、OpenConduit、兩次對應的讀取及成功的 EndOfSync。見 win-reconnect-v2/ 的 after-trace.json、session/after.{log,err,trace}、session/bridge.log、run.log、session/end.png 與 target/test-tools/trace-xtgxtt10。
+
+直接比對 session/before.log 與 session/after.log，兩者各 412 bytes，SHA-256 均為 `9831463072c2839e355001fb6cbd1afa843dda52c923f51a9a55ccbf68428d16`。14 筆相異 RAM 資料庫的名稱、類型、建立者及順序完全一致，未檢查庫內記錄。輪詢正常結束，run.err 為空，測試用 Edge、CLI、控制程序、Python 啟動器及橋接子程序均退出，8097 不再監聽。測試程序已釋放 COM7 和 COM13，未另行開埠，SerialLoom 保持運行。Windows 及 Debian 的 HandEra 兩格通過，Sony CLIÉ T615C 兩格 UNVERIFIED，Phase 03 未結案。
