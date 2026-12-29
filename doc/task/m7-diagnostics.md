@@ -27,7 +27,7 @@ Status: In progress
 | CloudpilotEmu 2.3.0 | Windows GNU | Debian WSL2 |
 | --- | --- | --- |
 | HandEra 330／3.5.2 | Edge、SerialLoom COM7 ↔ COM13，同一隔離狀態 list → df → list，PASS | Chromium、Linux PTY，同一隔離狀態 list → df → list，PASS |
-| Sony CLIÉ T615C／4.1 | Edge 代理、NetSync，UNVERIFIED | Chromium 代理、NetSync，UNVERIFIED |
+| Sony CLIÉ T615C／4.1 | Edge 代理、NetSync，UNVERIFIED | Chromium 代理、NetSync，df 續讀 FAIL，末次 list 未執行 |
 
 待逐次確認。第一項為 Debian HandEra 隔離映像的原版單次 df 對照。裝置證據尚缺，實作回顧、技術驗證結案與使用者驗收均未完成。
 
@@ -144,3 +144,21 @@ CLI 已退出，同一 Edge 模擬器已暫停，串列橋接保留。控制程�
 `python tools/test.py run trace --input target/m7-diagnostics/win-reconnect-v2/session/after.trace --json` PASS，退出 0，34 框、略過 0。三段 trace 串接與完整 bridge.log 逐位元組相同，共 102 框。每段都有獨立 CMP 交握、ReadSysInfo、OpenConduit、兩次對應的讀取及成功的 EndOfSync。見 win-reconnect-v2/ 的 after-trace.json、session/after.{log,err,trace}、session/bridge.log、run.log、session/end.png 與 target/test-tools/trace-xtgxtt10。
 
 直接比對 session/before.log 與 session/after.log，兩者各 412 bytes，SHA-256 均為 `9831463072c2839e355001fb6cbd1afa843dda52c923f51a9a55ccbf68428d16`。14 筆相異 RAM 資料庫的名稱、類型、建立者及順序完全一致，未檢查庫內記錄。輪詢正常結束，run.err 為空，測試用 Edge、CLI、控制程序、Python 啟動器及橋接子程序均退出，8097 不再監聽。測試程序已釋放 COM7 和 COM13，未另行開埠，SerialLoom 保持運行。Windows 及 Debian 的 HandEra 兩格通過，Sony CLIÉ T615C 兩格 UNVERIFIED，Phase 03 未結案。
+
+### Debian Sony CLIÉ T615C 同一隔離狀態重連，第 1 步（2026-12-29）
+
+使用者核准第一步單次 list。基準 `f95bf0f`，期初只有未追蹤的 status.md。Debian 13.8 WSL2 PilotLinkM1、Chromium 156.0.8078.129、CloudpilotEmu 2.3.0、Sony CLIÉ T615C／Palm OS 4.1，使用 sony-test-browser.json 隔離副本，單一工作階段，無卡、防寫不適用。來源 SHA-256 前後均為 `8ab435b4c9fdce60b5e3c58bd0b474990d1f9f98e8024bd23d1b064e0bfd6009`，未匯入資料庫。Linux release 與 HandEra 驗證同版。
+
+`python -B -u target/m7-diagnostics/linux-sony/start.py linux` 維持 Chromium 隔離頁面。代理連線檢查成功，透過 127.0.0.1:8668 連至 14238，只執行一次 `/tmp/pilot-link-m7-target/release/pilot-link list --port net:127.0.0.1 --timeout-secs 15`，退出 0。ROM 0x04103000、DLP 1.2，24 筆相異 RAM 資料庫，含 MemoDB／DATA／memo，列內容及順序與先前 M7 PIM 的 linux-sony-g7f4v4re/list.log 一致。stdout SHA-256 為 `a8f3d75584906800a445bcb95c36812ca0ecbf154520a55543a470832b98b369`。
+
+本機證據位於 linux-sony/session/。before.wire 保存雙向代理 WebSocket 訊息，離線核對 ReadSysInfo、OpenConduit、三次 ReadDBList 和成功的 EndOfSync。見 before.log、before.err、before-end.png、ui.log、proxy.log。代理連線 0 已關閉，14238 已無監聽。此處使用 NetSync，未套用 SLP trace 檢查。
+
+保留同一 Chromium 頁面、WSL 程序及代理。控制程序等待 authorize-df。續接前核對 linux-sony/processes.json、session/boot.id、starts、session.id、ui.log 與監聽狀態，不重載快照。尚未執行 df 或末次 list，分別等候當次授權。原版 Sony df 對照另待驗證，測試組尚未結案。
+
+### Debian Sony CLIÉ T615C 同一隔離狀態重連，第 2 步（2026-12-29），FAIL
+
+使用者核准第二步單次 df。沿用 `f95bf0f`、Debian 13.8 WSL2 PilotLinkM1、Chromium 156.0.8078.129、CloudpilotEmu 2.3.0、Sony CLIÉ T615C／Palm OS 4.1、DLP 1.2。核對控制程序、WSL 開機識別及程序啟動時間、代理與執行檔，頁面實例識別與第一步相同。無卡、防寫不適用。經 127.0.0.1:8668 連至 14238，僅執行一次 `/tmp/pilot-link-m7-target/release/pilot-link df --port net:127.0.0.1 --timeout-secs 15`，退出 1。stdout 0 bytes，stderr 為 ReadStorageInfo: Palm DLP status 0x0005。
+
+離線核對 linux-sony/session/df.wire。ReadSysInfo 回報 ROM 0x04103000。卡 0 的 88 bytes DLP 回覆頁首 00 01 00 01，含一張卡及 20 bytes 延伸參數。原始 ROM 4,030,460、RAM 8,388,608、可用 6,743,454 bytes，尚未取得原版 Sony 對照。續查卡 1 回覆 95 00 00 05。src/protocol/dlp.rs 的相容分支限定 ROM 0x03523000，Sony 未命中。未送出 EndOfSync，沒有報表。證據見 linux-sony/session/ 的 ui.log、df.log、df.err、df.wire、proxy.log 及 linux-sony/run.err。
+
+遇錯即停，未重試，未授權或執行末次 list。控制腳本 matrix.cjs 第 107 行檢查退出碼失敗後，finally 關閉了隔離 context 及 Chromium，未能按要求保留 RAM。代理連線 1 已關閉，原四個 WSL 程序均已退出，8098、8668、9225、14238 無監聽。快照 SHA-256 仍符合期初值。不能用新載入的快照替代末次 list。後續先離線檢查 Sony 續讀行為與失敗時的狀態保存，再逐次取得新一輪 list → df → list 授權。Phase 03 尚未完成。
