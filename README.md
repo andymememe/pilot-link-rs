@@ -16,6 +16,35 @@ When the command is waiting, open HotSync on the handheld, select **Local → Di
 
 Use `--timeout-secs <seconds>` to change the timeout for the handshake and each DLP command from 30 seconds. Use `--max-baud <rate>` to cap the negotiated speed. The handshake starts at 9600 baud and the default upper limit is 115200 baud. Device and transport errors are reported on stderr with exit code 1. Invalid command-line arguments exit with code 2.
 
+## Check internal Palm storage
+
+Run the release binary, then start HotSync on the Palm. Replace the sample port
+with your own. Each invocation uses one connection.
+
+```sh
+# Windows
+.\target\release\pilot-link.exe df --port COM7 --timeout-secs 30
+# Linux
+./target/release/pilot-link df --port /dev/ttyUSB0 --timeout-secs 30
+```
+
+`df` accepts Direct Serial (including `--max-baud`), `net:local-IPv4` and
+`usb:`. Bluetooth is unsupported. See the transport sections below before
+connecting. The [verification record](doc/task/m7-diagnostics.md) distinguishes
+loopback tests from emulator coverage. USB is outside the df test matrix.
+
+Each internal card gets its own number and byte counts. RAM used is RAM total
+minus free RAM. The percentage rounds down (N/A for zero RAM). Combined usage
+includes all ROM. Older DLP versions may include dynamic heap space in free RAM.
+Free space alone cannot guarantee a successful install. For files on removable
+cards use `list -D /` and `fetch -D`.
+
+Unlike pilot-dlpsh's `df`, this command prints the returned card number instead
+of a fixed Card0 label and omits duplicate KiB columns. It waits for a complete
+reply and successful EndOfSync before printing. Exit 2 means invalid arguments.
+Exit 1 indicates a connection, protocol or output error. Check stderr and
+discard any partial output after a write failure.
+
 ## Browse and copy expansion card files
 
 Use `list -D` (or `--vfsdir`) to discover volumes and browse one directory at a time. Use `fetch -D` to copy one file without converting it. These commands open card files read-only. Omitting `-D` selects RAM databases. Card access requires VFS over serial, USB or NetSync.
@@ -104,7 +133,7 @@ The CLI publishes the Palm HotSync service over RFCOMM channel 22 for one connec
 
 ## Read RAM databases over Network HotSync
 
-For `list`, `fetch` and `backup`, pass `net:` followed by the **local IPv4 address of the computer running the CLI**. Start the command first. The CLI accepts one connection on TCP 14238, prints the peer address on stderr, and exits after that operation. Start another command and tap HotSync again to reconnect.
+For `df`, `list`, `fetch` and `backup`, pass `net:` followed by the **local IPv4 address of the computer running the CLI**. Start the command first. The CLI accepts one connection on TCP 14238, prints the peer address on stderr, and exits after that operation. Start another command and tap HotSync again to reconnect.
 
 ```sh
 cargo run --bin pilot-link -- list --port net:127.0.0.1
@@ -316,6 +345,26 @@ For recovery, copy CURRENT and versions 1 through N into a fresh directory
 only after verifying them. If the pointer or contents are uncertain, restore
 the known good backup into a fresh directory instead. Preview before applying
 again. A completed pointer switch can survive an interrupted command.
+
+## Command coverage for pilot-link 0.12.5
+
+The table covers all 35 entries in `src/Makefile.am` under `bin_PROGRAMS`.
+Use the Rust subcommands with `pilot-link`. Partial support covers only the
+listed workflows. A dash means no corresponding Rust command or test evidence.
+Conditional Perl scripts and library bindings are outside this inventory.
+
+| Original program | Support and Rust workflow | Verification |
+| --- | --- | --- |
+| `pilot-dlpsh` | Partial. `df` only, no interactive shell | [Loopback and matrix status](doc/task/m7-diagnostics.md) |
+| `pilot-file` | Partial. Offline `file -H -l` inspection | [File tests](doc/task/m7.md) |
+| `pilot-foto` | Partial. Offline `foto -c` to a new JPEG | [Foto tests](doc/task/m7-media.md) |
+| `pilot-memos` | Partial. Offline `memos -f` for classic MemoDB | [Memo tests](doc/task/m7-pim.md) |
+| `pilot-xfer` | Partial. `list`, `fetch`, `backup`, new-only `install` and `restore`, one-way `sync`, read-only VFS | [Database workflows](#compatibility-with-pilot-link-0125), [VFS](doc/task/m7-vfs.md) |
+| `pilot-addresses`, `pilot-clip`, `pilot-csd`, `pilot-debugsh`, `pilot-dedupe` | Unsupported | — |
+| `pilot-getram`, `pilot-getrom`, `pilot-getromtoken`, `pilot-hinotes` | Unsupported | — |
+| `pilot-install-datebook`, `pilot-install-expenses`, `pilot-install-hinote`, `pilot-install-memo`, `pilot-install-netsync`, `pilot-install-todo`, `pilot-install-todos`, `pilot-install-user` | Unsupported | — |
+| `pilot-nredir`, `pilot-read-expenses`, `pilot-read-ical`, `pilot-read-notepad`, `pilot-read-palmpix`, `pilot-read-screenshot`, `pilot-read-todos`, `pilot-read-veo` | Unsupported | — |
+| `pilot-reminders`, `pilot-schlep`, `pilot-foto-treo600`, `pilot-foto-treo650`, `pilot-wav` | Unsupported | — |
 
 ## Build and test
 

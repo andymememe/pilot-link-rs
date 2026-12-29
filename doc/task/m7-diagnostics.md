@@ -9,3 +9,11 @@ Status: Complete
 Verification: `make -C /tmp/pilot-link-c.rVUbWk/source/src pilot-dlpsh` PASS（Debian，build-ref.log），確認版本 0.12.5。HandEra 的 target/m4/fixture.bin、Sony 的 sony-test-browser.json SHA-256 與 M7 PIM 腳本基準一致。Palm SDK 4 DLCommon.h 的 lastCardNo 和 more 分別在偏移 0 和 1，原版 libpisock/dlp.c 把偏移 0 當續讀旗標。依 SDK 解析整頁與可選的 20 bytes 延伸參數。
 
 Verification: `cargo test storage_info` PASS，兩平台各 2 項，退出 0，storage-win.log、storage-linux.log。涵蓋多卡、跨頁、長度與容量錯誤、卡號停滯、溢位及結束失敗。下一組以 CLI 測單卡、百分比和大數輸出。尚未連接裝置。
+
+## Phase 02 命令與相容性
+
+Status: Complete
+
+以 `e9a4a5f` 為基準，加入 df、tests/df.rs 及 README。沿用 ReadSession 的串列、NetSync 與 USB 路徑，藍牙未開放。USB 不列入本批驗證。
+
+Verification: `cargo test --test df` PASS，Windows GNU、Debian 13.8 各 1 項，退出 0（df-win.log、df-linux.log）。127.0.0.1:14238 模擬單卡、零容量、32 位元上限、連線中斷、不支援與 EndOfSync 失敗。核對請求、報表及退出碼。Python 比對原版 bin_PROGRAMS 與 README 表格，35 項相符且無重複（programs.log）。下一步跑全套回歸及發行驗證。

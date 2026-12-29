@@ -21,10 +21,11 @@ mod file;
 mod foto;
 mod memos;
 mod sync;
-const USAGE: &str = "Usage: pilot-link (list [-D|--vfsdir <path>] | fetch [-D|--vfsdir <path>] --name <database-or-file> --output <new-dir> | backup --output <new-dir> [--profile palm-desktop] | install --input <file> [--apply] | restore --input <dir> [--apply] | sync --root <dir> --source <id> [--init] [--apply] [--allow-overwrite] [--allow-delete]) --port <serial port | usb: | net:local-IPv4 | bluetooth:device-address> [--timeout-secs <seconds>] [--max-baud <rate>]\n       pilot-link file [--header|-H] [--list|-l] FILE (select at least one view)\n       pilot-link memos (--file|-f) FILE\n       pilot-link foto (--convert|-c) FILE --output NEW.jpg";
+const USAGE: &str = "Usage: pilot-link (df | list [-D|--vfsdir <path>] | fetch [-D|--vfsdir <path>] --name <database-or-file> --output <new-dir> | backup --output <new-dir> [--profile palm-desktop] | install --input <file> [--apply] | restore --input <dir> [--apply] | sync --root <dir> --source <id> [--init] [--apply] [--allow-overwrite] [--allow-delete]) --port <serial port | usb: | net:local-IPv4 | bluetooth:device-address> [--timeout-secs <seconds>] [--max-baud <rate>]\n       pilot-link file [--header|-H] [--list|-l] FILE (select at least one view)\n       pilot-link memos (--file|-f) FILE\n       pilot-link foto (--convert|-c) FILE --output NEW.jpg";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
 struct Options {
+    df: bool,
     sync: Option<sync::Config>,
     input: Option<PathBuf>,
     batch: bool,
@@ -50,7 +51,7 @@ fn main() -> ExitCode {
             println!("{USAGE}");
             ExitCode::SUCCESS
         }
-        Some(command @ ("list" | "fetch" | "backup" | "install" | "restore" | "sync")) => {
+        Some(command @ ("df" | "list" | "fetch" | "backup" | "install" | "restore" | "sync")) => {
             match options(command, arguments) {
                 Ok(options) => match run(options) {
                     Ok(()) => ExitCode::SUCCESS,
@@ -62,9 +63,9 @@ fn main() -> ExitCode {
                 Err(message) => usage_error(message),
             }
         }
-        _ => {
-            usage_error("expected list, fetch, backup, install, restore, sync, file, foto or memos")
-        }
+        _ => usage_error(
+            "expected df, list, fetch, backup, install, restore, sync, file, foto or memos",
+        ),
     }
 }
 
@@ -204,9 +205,9 @@ fn options(
         return Err("use --port usb: without a device suffix");
     }
     if (port == "usb:" || port.starts_with("net:"))
-        && (!matches!(command, "list" | "fetch" | "backup") || max_baud.is_some())
+        && (!matches!(command, "df" | "list" | "fetch" | "backup") || max_baud.is_some())
     {
-        return Err("usb: and net: support only list, fetch and backup without --max-baud");
+        return Err("usb: and net: support only df, list, fetch and backup without --max-baud");
     }
     let network = if let Some(host) = port.strip_prefix("net:") {
         Some(
@@ -234,6 +235,7 @@ fn options(
         return Err("VFS requires serial, NET or USB");
     }
     Ok(Options {
+        df: command == "df",
         vfsdir,
         sync,
         input,
@@ -252,6 +254,7 @@ fn options(
 
 fn run(
     Options {
+        df,
         vfsdir,
         sync,
         input,
@@ -325,6 +328,23 @@ fn run(
             Ok(ReadSession::Network(session))
         }
     };
+    if df {
+        let cards = read_session()?
+            .storage_info(timeout)
+            .map_err(|e| e.to_string())?;
+        let mut out = io::stdout().lock();
+        for card in cards {
+            let ram = u64::from(card.ram);
+            let used = ram - u64::from(card.free);
+            let percent = (used * 100)
+                .checked_div(ram)
+                .map_or_else(|| "N/A".to_owned(), |n| format!("{n}%"));
+            let rom = u64::from(card.rom);
+            writeln!(out, "Card {} (bytes)\nROM: {rom}\nRAM: {ram} total, {used} used ({percent}), {} free\nROM + RAM: {} total, {} used",
+                card.card, card.free, rom + ram, rom + used).map_err(|e| e.to_string())?;
+        }
+        return out.flush().map_err(|e| e.to_string());
+    }
     let connect_bluetooth = |address| {
         eprintln!("Waiting for HotSync from the paired Bluetooth device");
         BluetoothSession::accept(address, timeout)
