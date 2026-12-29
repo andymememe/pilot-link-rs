@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 
 use super::base::{Device, Protocol};
 
-static pilot_socket_list: Option<&'static SocketList<'static>> = None;
+static PILOT_SOCKET_LIST: Option<&'static SocketList<'static>> = None;
 
 #[derive(Clone, Copy)]
 pub enum OptLevel {
@@ -61,7 +61,7 @@ pub fn find_socket_in_list(
 }
 
 pub fn find_socket(sd: i32) -> Option<&'static Socket<'static>> {
-    find_socket_in_list(pilot_socket_list, sd)
+    find_socket_in_list(PILOT_SOCKET_LIST, sd)
 }
 
 #[cfg(test)]

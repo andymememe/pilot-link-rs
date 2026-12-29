@@ -15,15 +15,11 @@ use super::{
 
 const SLP_HEADER_LEN: i32 = 10;
 const SLP_FOOTER_LEN: i32 = 2;
-const SLP_MTU: i32 = 0xffff;
 
 const SLP_SIG_BYTE1: i32 = 0xbe;
 const SLP_SIG_BYTE2: i32 = 0xef;
 const SLP_SIG_BYTE3: i32 = 0xed;
 
-const SLP_OFFSET_SIG1: i32 = 0;
-const SLP_OFFSET_SIG2: i32 = 1;
-const SLP_OFFSET_SIG3: i32 = 2;
 const SLP_OFFSET_DEST: i32 = 3;
 const SLP_OFFSET_SRC: i32 = 4;
 const SLP_OFFSET_TYPE: i32 = 5;
@@ -31,14 +27,9 @@ const SLP_OFFSET_SIZE: i32 = 6;
 const SLP_OFFSET_TXID: i32 = 8;
 const SLP_OFFSET_SUM: i32 = 9;
 
-const SLP_SOCK_DBG: i32 = 0x00;
-const SLP_SOCK_CON: i32 = 0x01;
-const SLP_SOCK_RUI: i32 = 0x02;
 const SLP_SOCK_DLP: i32 = 0x03;
 
-const SLP_TYPE_RDCP: i32 = 0x00;
 const SLP_TYPE_PADP: i32 = 0x02;
-const SLP_TYPE_LOOP: i32 = 0x03;
 
 const SIGNATURE: [u8; 3] = [
     SLP_SIG_BYTE1 as u8,
@@ -179,6 +170,13 @@ fn crc(bytes: &[u8]) -> u16 {
 
 #[derive(Clone)]
 #[cfg_attr(test, derive(Debug, PartialEq))]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "slp_dup clones this state, but only tests inspect its fields"
+    )
+)]
 struct SLPData {
     destination: i32,
     last_destination: i32,
@@ -238,50 +236,34 @@ pub fn slp_dup(ps: &'static Protocol) -> Protocol {
     }
 }
 
-pub fn slp_rx(socket: &Socket, buf: &Vec<u8>, length: usize, flags: i32) -> isize {
-    let i: i32;
-    let computed_crc: i32;
-    let received_crc: i32;
-    let b1: i32;
-    let b2: i32;
-    let b3: i32;
-    let state: i32;
-    let packet_len: i32;
-    let bytes: i32;
-    let header_checksum: u8;
-    let protocol: Protocol;
-    let next: Protocol;
-    let slp_buf: Vec<u8>;
-    let data: SLPData;
-    let expect = 0;
-
+pub fn slp_rx(_socket: &Socket, _buf: &Vec<u8>, _length: usize, _flags: i32) -> isize {
     0
 }
 
-pub fn slp_tx(socket: &Socket, buf: &Vec<u8>, length: usize, flags: i32) -> isize {
+pub fn slp_tx(_socket: &Socket, _buf: &Vec<u8>, _length: usize, _flags: i32) -> isize {
     0
 }
 
-pub fn slp_flush(ps: &Socket, flags: i32) -> i32 {
+pub fn slp_flush(_ps: &Socket, _flags: i32) -> i32 {
     0
 }
 
 pub fn slp_get_socket_opt(
-    ps: &Socket,
-    level: i32,
-    option_name: i32,
-    option_value: Box<&dyn Any>,
-    option_len: &usize,
+    _ps: &Socket,
+    _level: i32,
+    _option_name: i32,
+    _option_value: Box<&dyn Any>,
+    _option_len: &usize,
 ) -> i32 {
     0
 }
 
 pub fn slp_set_socket_opt(
-    ps: &Socket,
-    level: i32,
-    option_name: i32,
-    option_value: Box<&dyn Any>,
-    option_len: &usize,
+    _ps: &Socket,
+    _level: i32,
+    _option_name: i32,
+    _option_value: Box<&dyn Any>,
+    _option_len: &usize,
 ) -> i32 {
     0
 }
