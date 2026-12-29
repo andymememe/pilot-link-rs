@@ -18,9 +18,10 @@ use pilot_link::protocol::{
 };
 
 mod file;
+mod foto;
 mod memos;
 mod sync;
-const USAGE: &str = "Usage: pilot-link (list [-D|--vfsdir <path>] | fetch [-D|--vfsdir <path>] --name <database-or-file> --output <new-dir> | backup --output <new-dir> [--profile palm-desktop] | install --input <file> [--apply] | restore --input <dir> [--apply] | sync --root <dir> --source <id> [--init] [--apply] [--allow-overwrite] [--allow-delete]) --port <serial port | usb: | net:local-IPv4 | bluetooth:device-address> [--timeout-secs <seconds>] [--max-baud <rate>]\n       pilot-link file [--header|-H] [--list|-l] FILE (select at least one view)\n       pilot-link memos (--file|-f) FILE";
+const USAGE: &str = "Usage: pilot-link (list [-D|--vfsdir <path>] | fetch [-D|--vfsdir <path>] --name <database-or-file> --output <new-dir> | backup --output <new-dir> [--profile palm-desktop] | install --input <file> [--apply] | restore --input <dir> [--apply] | sync --root <dir> --source <id> [--init] [--apply] [--allow-overwrite] [--allow-delete]) --port <serial port | usb: | net:local-IPv4 | bluetooth:device-address> [--timeout-secs <seconds>] [--max-baud <rate>]\n       pilot-link file [--header|-H] [--list|-l] FILE (select at least one view)\n       pilot-link memos (--file|-f) FILE\n       pilot-link foto (--convert|-c) FILE --output NEW.jpg";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
 struct Options {
@@ -42,6 +43,7 @@ struct Options {
 fn main() -> ExitCode {
     let mut arguments = env::args().skip(1);
     match arguments.next().as_deref() {
+        Some("foto") => foto::run(env::args_os().skip(2)),
         Some("memos") => memos::run(env::args_os().skip(2)),
         Some("file") => file::run(env::args_os().skip(2)),
         Some("--help" | "-h") => {
@@ -60,7 +62,9 @@ fn main() -> ExitCode {
                 Err(message) => usage_error(message),
             }
         }
-        _ => usage_error("expected list, fetch, backup, install, restore, sync, file or memos"),
+        _ => {
+            usage_error("expected list, fetch, backup, install, restore, sync, file, foto or memos")
+        }
     }
 }
 
