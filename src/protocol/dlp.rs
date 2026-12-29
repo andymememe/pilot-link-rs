@@ -794,12 +794,12 @@ fn storage_info(request: &mut Request<'_>) -> Result<Vec<StorageInfo>, Error> {
     loop {
         let reply = request(READ_STORAGE_INFO, &[start, 0])?;
         let args = match response(READ_STORAGE_INFO, &reply) {
-            // HandEra 330 sets more on card 0, then returns bare NotFound for card 1.
+            // HandEra 330 and CLIÉ T615C set more on card 0, then return bare NotFound for card 1.
             Err(Error::Palm {
                 status: NOT_FOUND, ..
             }) if start == 1
                 && reply.len() == 4
-                && system.rom_version == 0x03523000
+                && matches!(system.rom_version, 0x03523000 | 0x04103000)
                 && system.dlp_version == Some((1, 2)) =>
             {
                 break;
@@ -1605,9 +1605,20 @@ mod tests {
 
     #[test]
     fn storage_info_handera_probes_card_one_and_requires_finish() {
+        check_storage_probe(sysinfo_reply(true));
+    }
+
+    #[test]
+    fn storage_info_sony_t615c_probes_card_one_and_requires_finish() {
+        let mut sony = sysinfo_reply(true);
+        sony[6..10].copy_from_slice(&0x04103000u32.to_be_bytes());
+        check_storage_probe(sony);
+    }
+
+    fn check_storage_probe(info: Vec<u8>) {
         for status in [0, 2] {
             let mut steps = [
-                (READ_SYS_INFO, &[0, 1, 0, 4][..], sysinfo_reply(true)),
+                (READ_SYS_INFO, &[0, 1, 0, 4][..], info.clone()),
                 (OPEN_CONDUIT, &[], vec![0xae, 0, 0, 0]),
                 (READ_STORAGE_INFO, &[0, 0], storage_page(&[0], true)),
                 (READ_STORAGE_INFO, &[1, 0], vec![0x95, 0, 0, 5]),

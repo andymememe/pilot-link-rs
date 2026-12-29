@@ -162,3 +162,19 @@ CLI 已退出，同一 Edge 模擬器已暫停，串列橋接保留。控制程�
 離線核對 linux-sony/session/df.wire。ReadSysInfo 回報 ROM 0x04103000。卡 0 的 88 bytes DLP 回覆頁首 00 01 00 01，含一張卡及 20 bytes 延伸參數。原始 ROM 4,030,460、RAM 8,388,608、可用 6,743,454 bytes，尚未取得原版 Sony 對照。續查卡 1 回覆 95 00 00 05。src/protocol/dlp.rs 的相容分支限定 ROM 0x03523000，Sony 未命中。未送出 EndOfSync，沒有報表。證據見 linux-sony/session/ 的 ui.log、df.log、df.err、df.wire、proxy.log 及 linux-sony/run.err。
 
 遇錯即停，未重試，未授權或執行末次 list。控制腳本 matrix.cjs 第 107 行檢查退出碼失敗後，finally 關閉了隔離 context 及 Chromium，未能按要求保留 RAM。代理連線 1 已關閉，原四個 WSL 程序均已退出，8098、8668、9225、14238 無監聽。快照 SHA-256 仍符合期初值。不能用新載入的快照替代末次 list。後續先離線檢查 Sony 續讀行為與失敗時的狀態保存，再逐次取得新一輪 list → df → list 授權。Phase 03 尚未完成。
+
+### Sony CLIÉ T615C 續讀修正及失敗時保留工作階段（2026-12-29，僅離線）
+
+使用者核准離線修正、回歸測試及控制腳本改善，禁止重跑模擬器。基準 `ad7e7efac4bfec1873f1ebfba07f5bf5a6a92419`，期初只有 status.md 未追蹤。納管變更限 src/protocol/dlp.rs、本紀錄。受測 dlp.rs SHA-256 為 `f9334ea8c998bf911bcfb19f1d6c815fdd46e87a3a1c33064028e67a82b016fb`。以下證據相對於 `target/m7-diagnostics/offline-sony/`。
+
+以 linux-sony/session/df.wire 的 ReadSysInfo、卡 0 完整 88 bytes 及卡 1 無參數 NotFound 做本機回環重播。對照組只將 ROM 0x04103000 改為 0x03523000。舊 Debian release 對照組送出 EndOfSync、退出 0，原始組則狀態 5、無報表、未送 EndOfSync、退出 1（replay-before.log）。以 git archive 基準副本加入同一新增測試，`cargo test --offline --manifest-path target/m7-diagnostics/offline-sony/base/Cargo.toml --lib storage_info` 退出 101，僅 Sony 案例因 ReadStorageInfo 狀態 5 失敗（storage-before.log）。
+
+原版本判斷排除了 Sony。現在只增加已觀察的 ROM 0x04103000。仍須 DLP 1.2、卡 0 完整且 more 非零、查卡 1 收到四位元組 NotFound，並成功結束同步。收到真正的第二張卡仍解析，其他版本及錯誤沿用原有判定。ROM 版本並非唯一機型識別。新增 Sony 測試與 HandEra 共用請求順序、正常結束和 EndOfSync 失敗檢查。
+
+Windows GNU 及 Debian 13.8 WSL2 PilotLinkM1（Rust 1.100.1）各執行 `cargo test --offline --lib storage_info` 5 項 PASS、`cargo test --offline --test df` 1 項 PASS、`cargo build --offline --release --bin pilot-link` PASS、`python tools/test.py run quick --json`（Linux 用 python3，Cargo 離線）78 項 PASS，均退出 0，無編譯警告。詳見 storage、df、release、quick 的 -win.log 和 -linux.log，及 target/test-tools/quick-d3224f04、target/test-tools/quick-w325ewda。rustfmt --check 和 git diff --check 通過。
+
+`python target/m7-diagnostics/offline-sony/replay.py target/release/pilot-link.exe` 與 `python3 target/m7-diagnostics/offline-sony/replay.py /tmp/pilot-link-m7-target/release/pilot-link` PASS，兩組均送出 EndOfSync，合成成功回覆後退出 0（replay-win.log、replay-linux.log）。ROM 4,030,460、RAM 8,388,608、已用 1,645,154（19%）、可用 6,743,454 bytes，合計 12,419,068、已用 5,675,614。此為封包換算，尚未與 Sony 原版 df 實測對照。
+
+**控制腳本。** 保留原失敗現場，下次以本機 `target/m7-diagnostics/linux-sony-v2/start.py linux` 建立新的 session-* 目錄。matrix.cjs 在已有工作階段的驗證失敗時停止操作，嘗試保存 failed.json 及失敗截圖，保留原 Chromium 頁面和代理。後續步驟授權不會觸發重試。只在明確要求釋放後，於該次目錄建立內容匹配 session.id 的 release-failed，才執行清理，仍回報失敗。正常完成照常釋放。保留的是運行中的實例，無法抵抗瀏覽器、控制程序或 WSL 終止。腳本和替身測試沿用本機 target/ 慣例，未納管。
+
+`node target/m7-diagnostics/offline-sony/controller-test.cjs target/m7-diagnostics/linux-sony/matrix.cjs` 重現舊版提前關閉（退出 1，controller-original.log）。同命令改用 linux-sony-v2/matrix.cjs 退出 0（controller-v2.log），以記憶體替身驗證 df 失敗、前後清單不符、全程成功，含拒絕錯誤釋放識別及不自動重試。初版替身漏了 pid，修正替身後同時重測新舊版。Node、Python 和 Bash 語法檢查通過。未啟動 Chromium、代理或模擬器，未執行 HotSync。保留既有矩陣失敗紀錄，修正後 Sony 實際重連及保留狀態仍為 UNVERIFIED。下一輪須另取各次授權。
