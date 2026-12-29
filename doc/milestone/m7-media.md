@@ -28,6 +28,8 @@
 
 提議實作路徑限 `src/bin/pilot-link.rs`、`src/bin/foto/mod.rs`、`tests/foto.rs`、`README.md`、`doc/task/m7-media.md`。測試內建構小型樣本，完整照片及原始證據只留本機。若需改共用讀取器、相依套件或擴大範圍，先提請核准。
 
+2026-12-29 補充核准限 `src/lib.rs` 的兩行模組宣告排序，以通過既有格式檢查。不變更模組內容或驗收條件。
+
 ## 驗證計畫
 
 | 必要工作 | Windows GNU | Debian 13.8 WSL2（PilotLinkM1） |
