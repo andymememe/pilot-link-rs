@@ -26,7 +26,7 @@ Status: In progress
 
 | CloudpilotEmu 2.3.0 | Windows GNU | Debian WSL2 |
 | --- | --- | --- |
-| HandEra 330／3.5.2 | Edge、SerialLoom COM7 ↔ COM13，UNVERIFIED | Chromium、Linux PTY，查詢前 list 與修正後 df 通過，重連 list 待驗，整格 UNVERIFIED |
+| HandEra 330／3.5.2 | Edge、SerialLoom COM7 ↔ COM13，UNVERIFIED | Chromium、Linux PTY，同一隔離狀態 list → df → list，PASS |
 | Sony CLIÉ T615C／4.1 | Edge 代理、NetSync，UNVERIFIED | Chromium 代理、NetSync，UNVERIFIED |
 
 待逐次確認。第一項為 Debian HandEra 隔離映像的原版單次 df 對照。裝置證據尚缺，實作回顧、技術驗證結案與使用者驗收均未完成。
@@ -88,3 +88,27 @@ Windows GNU 與 Debian 13.8 WSL2 PilotLinkM1、Rust 1.100.1，修正後 `cargo t
 `python3 tools/test.py run trace --input target/m7-diagnostics/hand-df-dswbg5qx/bridge.log --json` PASS，退出 0，34 框、略過 0（df-c33ecf9-trace.json、target/test-tools/trace-cacbmjzf）。離線檢視時先區分 CMP 交握，後續 DLP 命令依序為 ReadSysInfo、OpenConduit、ReadStorageInfo 卡 0、卡 1、EndOfSync。無寫入、資料庫列舉或 VFS 操作。卡 1 回覆 95 00 00 05，結束同步回覆 af 00 00 00。卡 0 的 78 bytes 與原版及修正前完全相同。獨立計算及比對原版報表均一致，ROM 2,064,380、RAM 8,388,608、已用 570,280（6%）、可用 7,818,328、合計 10,452,988、合計已用 2,634,660 bytes。
 
 未執行查詢後 list。此腳本已關閉隔離工作階段，重新載入原始映像只能驗證新工作階段，無法證明本次查詢後的 RAM 清單不變。後續須在同一隔離狀態保留查詢前後清單及重連證據，逐次取得授權。Phase 03 尚未完成。
+
+### Debian HandEra 同一隔離狀態重連，第 1 步（2026-12-29）
+
+使用者要求保留同一狀態完成 list → df → list，僅核准第一個 list。基準 `c6dc25a7804cb716d2696a614669cfa2cf66b2f4`，程式與 `c33ecf9` 一致，期初僅 status.md 未追蹤。Debian 13.8 WSL2 PilotLinkM1、Chromium、CloudpilotEmu 2.3.0、HandEra 330／Palm OS 3.5.2、DLP 1.2，target/m4/fixture.bin 隔離副本，無擴充卡，防寫不適用。原始紀錄位於 `target/m7-diagnostics/hand-reconnect/`。
+
+啟動 `wsl -d PilotLinkM1 -- python3 -u target/m7-diagnostics/hand-reconnect/start.py list`，只執行一次 `/tmp/pilot-link-m7-target/release/pilot-link list --port /dev/pts/1 --timeout-secs 8`，CLI 退出 0，EndOfSync 成功。14 筆相異 RAM 資料庫，session/before.log 與先前基準逐位元組相同，SHA-256 為 `9831463072c2839e355001fb6cbd1afa843dda52c923f51a9a55ccbf68428d16`。離線 `python3 tools/test.py run trace --input target/m7-diagnostics/hand-reconnect/session/before.trace --json` PASS，退出 0，34 框、略過 0。見 run.log、session/before.err、before-trace.json、target/test-tools/trace-8spnl1ae。
+
+第 1 步後 emulator.pause() 完成，Chromium、控制程序和橋接仍保留，只有橋接持有 PTY。未執行 df 或末次 list。續接前先核對本機 identity.json 的 WSL 開機識別、程序啟動時間、PTY 及 run.log 等待位置，禁止重新載入映像替代同一狀態。第 2 步單次 df 與第 3 步單次 list 分別等候新確認。重連測試組尚未結案。
+
+### Debian HandEra 同一隔離狀態重連，第 2 步（2026-12-29）
+
+使用者僅核准第二步單次 df。沿用第 1 步的 `c6dc25a`、Debian 13.8 WSL2 PilotLinkM1、Chromium、CloudpilotEmu 2.3.0、HandEra 330／3.5.2、DLP 1.2，無擴充卡、防寫不適用。操作前後均核對 hand-reconnect/identity.json，WSL 開機識別及四個程序啟動時間一致。未重載映像，恢復同一份 RAM，僅執行一次 `/tmp/pilot-link-m7-target/release/pilot-link df --port /dev/pts/1 --timeout-secs 8`，退出 0。
+
+`python3 tools/test.py run trace --input target/m7-diagnostics/hand-reconnect/session/df.trace --json` PASS，退出 0，34 框、略過 0。兩段 trace 連接後與當下的 bridge.log 完全相同。CMP 後只有 ReadSysInfo、OpenConduit、ReadStorageInfo 卡 0 和 1、EndOfSync。卡 0 的 78 bytes 與原版一致，卡 1 回覆 NotFound 後正常結束同步。ROM 2,064,380、RAM 8,388,608、已用 570,280（6%）、可用 7,818,328 bytes。報表與前次成功結果逐位元組相同。證據見 hand-reconnect/ 的 run.log、df-trace.json、session/df.{log,err,trace} 及 target/test-tools/trace-c2qnw2ux。
+
+已再次暫停，僅橋接持有 /dev/pts/1，原控制程序等候 authorize-after。尚未執行第 3 步。取得當次授權後先核對同一狀態，再執行末次 list，核對前後清單、封包及釋放狀態。測試組尚未結案。
+
+### Debian HandEra 同一隔離狀態重連，第 3 步與整格結果（2026-12-29），PASS
+
+使用者核准第三步單次 list。沿用 `c6dc25a`、Debian 13.8 WSL2 PilotLinkM1、Chromium、CloudpilotEmu 2.3.0、HandEra 330／Palm OS 3.5.2、DLP 1.2，無擴充卡，防寫不適用。恢復前核對 WSL 開機識別、四個程序啟動時間、控制程序等待位置、執行檔及前兩段 trace，僅原橋接持有 PTY。未重載映像。僅執行一次 `/tmp/pilot-link-m7-target/release/pilot-link list --port /dev/pts/1 --timeout-secs 8`，退出 0。
+
+`python3 tools/test.py run trace --input target/m7-diagnostics/hand-reconnect/session/after.trace --json` PASS，退出 0，34 框、略過 0。原始證據見 hand-reconnect/ 的 after-trace.json、session/after.{log,err,trace} 和 target/test-tools/trace-cklck31m。三段 trace 串接與完整 bridge.log 逐位元組一致，共 102 框。每次均有獨立 CMP 交握及成功的 EndOfSync。最後輪詢完成，Chromium 和控制程序退出，PTY 已釋放，8103 關閉，run.err 為空。
+
+直接比對 session/before.log 和 session/after.log，兩份各 412 bytes，14 筆相異 RAM 資料庫的名稱、類型、建立者及順序完全一致，SHA-256 均為 `9831463072c2839e355001fb6cbd1afa843dda52c923f51a9a55ccbf68428d16`。此結果確認資料庫清單未變，未檢查庫內記錄。Debian HandEra 這一格完成，另三格 UNVERIFIED，Phase 03 尚未結案。
