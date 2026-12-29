@@ -17,3 +17,16 @@ Status: Complete
 以 `e9a4a5f` 為基準，加入 df、tests/df.rs 及 README。沿用 ReadSession 的串列、NetSync 與 USB 路徑，藍牙未開放。USB 不列入本批驗證。
 
 Verification: `cargo test --test df` PASS，Windows GNU、Debian 13.8 各 1 項，退出 0（df-win.log、df-linux.log）。127.0.0.1:14238 模擬單卡、零容量、32 位元上限、連線中斷、不支援與 EndOfSync 失敗。核對請求、報表及退出碼。Python 比對原版 bin_PROGRAMS 與 README 表格，35 項相符且無重複（programs.log）。下一步跑全套回歸及發行驗證。
+
+## Phase 03 發行版驗證
+
+Status: In progress
+
+受測提交 `11847dc834cb4c4f9d2888fc6b45e955fb27f9b6`。Windows GNU 與 Debian 13.8 WSL2 PilotLinkM1 各執行 `python tools/test.py run quick --json`（Linux 用 python3）PASS，退出 0，pending 均空。含 cargo build 及 cargo test，各 75 項通過。詳見 quick-win.json、quick-linux.json、`target/test-tools/quick-xqja5er5/` 及 `target/test-tools/quick-pmwv8j3l/`。兩平台 `cargo build --release --bin pilot-link` PASS，退出 0，各有 47 則函式庫警告（release-win.log、release-linux.log）。發行版 `pilot-link --help` 退出 0，兩份輸出雜湊相同（help-win.txt、help-linux.txt）。變更的 Rust 檔 rustfmt --check 及 git diff --check 通過。
+
+| CloudpilotEmu 2.3.0 | Windows GNU | Debian WSL2 |
+| --- | --- | --- |
+| HandEra 330／3.5.2 | Edge、SerialLoom COM7 ↔ COM13，UNVERIFIED | Chromium、Linux PTY，UNVERIFIED |
+| Sony CLIÉ T615C／4.1 | Edge 代理、NetSync，UNVERIFIED | Chromium 代理、NetSync，UNVERIFIED |
+
+待逐次確認。第一項為 Debian HandEra 隔離映像的原版單次 df 對照。裝置證據尚缺，實作回顧、技術驗證結案與使用者驗收均未完成。
