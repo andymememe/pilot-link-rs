@@ -58,3 +58,11 @@ CloudpilotEmu 的 cloudpilot-emu.d.ts 第 232 行宣告 isCardMounted() 回傳 P
 ROM 0x03523000、DLP 1.2，14 筆相異 RAM 資料庫，含 MemoDB／DATA／memo。從 ROM 標頭到結尾與 M7 PIM 的 /tmp/m7-pim-hand-xb6wx1sv/list.log 逐位元組相同。本次 stdout SHA-256 為 `9831463072c2839e355001fb6cbd1afa843dda52c923f51a9a55ccbf68428d16`。證據見 hand-list-v2-run.log、hand-list-jyjnsgux/{list.log,list.err,bridge.log,screen.png}。
 
 `python3 tools/test.py run trace --input target/m7-diagnostics/hand-list-jyjnsgux/bridge.log --json` PASS，退出 0，34 框、略過 0，EndOfSync 成功。證據見 hand-list-v2-trace.json、target/test-tools/trace-fjmw2ydv。此清單作為查詢前基準。本次未跑 Rust df 或查詢後重連，四格仍為 UNVERIFIED。下一步另取 Debian HandEra 單次 Rust df 確認，觀察續讀回覆。
+
+### Debian HandEra 單次 Rust df，2026-12-29，FAIL
+
+使用者核准單次 Rust df。受測提交 `8d48fbad8666675bd74e4fc4579a1a635cef77d1`，Debian 13.8 WSL2 PilotLinkM1、Chromium、CloudpilotEmu 2.3.0、HandEra 330／Palm OS 3.5.2，隔離映像 target/m4/fixture.bin，無卡、防寫不適用。執行 `wsl -d PilotLinkM1 -- python3 target/m7-diagnostics/hand-df-v2.py df`，僅一次 `/tmp/pilot-link-m7-target/release/pilot-link df --port /dev/pts/1 --timeout-secs 8`。CLI 和外層腳本均退出 1，stdout 0 bytes，stderr 為 ReadStorageInfo: Palm DLP status 0x0005。停止，未重試，未執行後續 list。輪詢正常結束，橋接無例外，另查 PTY 已消失，8103 拒絕連線。證據見 hand-df-v2-run.log、hand-df-zzrygi1d/{df.log,df.err,bridge.log,screen.png}。
+
+離線 `python3 tools/test.py run trace --input target/m7-diagnostics/hand-df-zzrygi1d/bridge.log --json` PASS，退出 0，30 框、略過 0（hand-df-v2-trace.json、target/test-tools/trace-vn93fssx）。卡 0 的 78 bytes DLP 回覆與原版 hand-h36hb1pe 逐位元組相同，ROM 2,064,380、RAM 8,388,608、可用 7,818,328 bytes。預期正常結束並輸出報表。實際頁首 00 01 00 01 表示 more 非零，Rust 續查卡 1 收到 95 00 00 05。SDK 3.5 DLCommon.h 將 5 定義為 dlpRespErrNotFound。src/protocol/dlp.rs 的 storage_info 在 response 回傳錯誤時提前退出，未發出 EndOfSync。原版只查卡 0。尚無證據可將所有 NotFound 視為正常結束。
+
+本格 df 失敗，其餘三格仍為 UNVERIFIED。保留現有驗收條件。下一步先離線核對續讀終止條件與不完整回覆的界線，再用相同封包回歸；裝置複驗須另取確認。
