@@ -30,3 +30,9 @@ Status: In progress
 | Sony CLIÉ T615C／4.1 | Edge 代理、NetSync，UNVERIFIED | Chromium 代理、NetSync，UNVERIFIED |
 
 待逐次確認。第一項為 Debian HandEra 隔離映像的原版單次 df 對照。裝置證據尚缺，實作回顧、技術驗證結案與使用者驗收均未完成。
+
+### 警告修正整合
+
+2026-12-29 依使用者本次合併及推送授權，從 `2bebcf3` 快轉至 `6324bde`，無衝突。合併前兩份 strict 回顧分開保存於 m7-before-merge.json（原六檔與摘要、兩項完成聲明）及 warnings-before-merge.json（三檔與摘要、一項獨立聲明）。兩份均無發現。整合後沿用本批原基準、計畫和紀錄，三檔僅限核准差異。Phase 03 仍在進行。
+
+沿用與整合後程式相同的 `6324bde` 工作樹測試。Windows GNU 及 Debian 13.8 PilotLinkM1 的 quick 各 75 項通過，debug、測試及 release 均零警告。證據見 `target/library-warnings/review.md`、`target/test-tools/quick-e1swbb_5/`、`target/test-tools/quick-y_retu7f/`。此前 47 則警告屬較早版本。
