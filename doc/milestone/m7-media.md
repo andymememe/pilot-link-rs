@@ -34,9 +34,9 @@
 
 | 必要工作 | Windows GNU | Debian 13.8 WSL2（PilotLinkM1） |
 | --- | --- | --- |
-| 聚焦 CLI 回歸及既有 file、memos 測試 | UNVERIFIED | UNVERIFIED |
-| 完整建置、測試與 release 建置 | UNVERIFIED | UNVERIFIED |
-| release 離線轉換、原版比對、解碼及檔案保全 | UNVERIFIED | UNVERIFIED |
+| 聚焦 CLI 回歸及既有 file、memos 測試 | PASS | PASS |
+| 完整建置、測試與 release 建置 | PASS | PASS |
+| release 離線轉換、原版比對、解碼及檔案保全 | PASS | PASS |
 
 - 在根目錄執行 `cargo test --test foto`、`cargo test --test file --test memos`。涵蓋長短選項、缺參數、錯誤庫型或 creator、PRC、超限、壞標頭、長度不符、錯序造成的標記錯誤、缺尾、空尾塊及輸出衝突。測試庫名含路徑時只執行 Rust，檢查未產生額外檔案。
 - 各平台執行 `cargo build --verbose`、`cargo test`、`cargo build --release --bin pilot-link`，確認 VFS 測試所需的本機 14238 埠空閒。另跑 `cargo fmt --check`。現有測試工具沒有 foto 專項，直接使用 Cargo。

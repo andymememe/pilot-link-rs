@@ -223,6 +223,28 @@ On both platforms, we listed and fetched MemoDB over Direct Serial on the
 HandEra and Network HotSync on the Sony. After disconnecting, both commands
 exported the same four public notes from each copy. See the [test results](doc/task/m7-pim.md).
 
+## Extract a JPEG from a Palm Foto backup
+
+```sh
+./target/release/pilot-link foto --convert trip.jpg.pdb --output "Trip photo.jpg"
+```
+
+Use `-c` for `--convert`. This offline command accepts one classic record
+database with type and creator `Foto`. It joins DBLK payloads in record order
+without re-encoding the JPEG. It checks block lengths (up to 4096 bytes),
+the optional empty block after a full final block, and JPEG start and end
+markers. It cannot detect all damage inside the image. Thumbnail databases,
+Treo-specific formats and live transfers are outside this command's scope.
+
+Unlike `pilot-foto -c` in 0.12.5, this command requires a new output path
+and never uses the database name as a filename. Existing files are refused.
+Exit codes are 0 for success, 1 for conversion or I/O errors and 2 for usage.
+
+Windows GNU and Debian 13.8 WSL2 release builds produced byte-identical
+copies of the original photos and the 0.12.5 output for three synthetic
+backups (2048, 4096 and 5120 JPEG bytes). All six images decoded correctly.
+See the [verification record](doc/task/m7-media.md).
+
 ## Install and restore synthetic test databases
 
 Use **only a disposable CloudpilotEmu HandEra 330 session** with Palm OS 3.5.2 and DLP 1.2. Save and test a clean snapshot first. Confirm the virtual serial pair or PTY and check the RAM inventory with `list`. The version check cannot distinguish an emulator from a real handheld. Keep the source directory private and unchanged during preflight.
