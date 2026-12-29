@@ -36,3 +36,11 @@ Status: In progress
 2026-12-29 依使用者本次合併及推送授權，從 `2bebcf3` 快轉至 `6324bde`，無衝突。合併前兩份 strict 回顧分開保存於 m7-before-merge.json（原六檔與摘要、兩項完成聲明）及 warnings-before-merge.json（三檔與摘要、一項獨立聲明）。兩份均無發現。整合後沿用本批原基準、計畫和紀錄，三檔僅限核准差異。Phase 03 仍在進行。
 
 沿用與整合後程式相同的 `6324bde` 工作樹測試。Windows GNU 及 Debian 13.8 PilotLinkM1 的 quick 各 75 項通過，debug、測試及 release 均零警告。證據見 `target/library-warnings/review.md`、`target/test-tools/quick-e1swbb_5/`、`target/test-tools/quick-y_retu7f/`。此前 47 則警告屬較早版本。
+
+### Debian HandEra 原版對照，2026-12-29
+
+使用者核准本次模擬器驗證。於 `a036ccb` 執行一次 `wsl -d PilotLinkM1 -- python3 target/m7-diagnostics/hand.py ref`，Debian 13.8、Chromium、CloudpilotEmu 2.3.0、HandEra 330／3.5.2（ROM 0x03523000，DLP 1.2），隔離映像、無卡、防寫不適用。原版 `pilot-dlpsh -p /dev/pts/1 -c df` 與外層腳本均退出 0。見 hand-ref-run.log、hand-h36hb1pe/{bridge.log,ref.log,screen.png}。
+
+從 bridge.log 第 25 行獨立讀取 ROM 2,064,380、RAM 8,388,608、可用 7,818,328 bytes，算得已用 570,280（6%）、合計 10,452,988、合計已用 2,634,660，均符合原版。回覆頁首為 `00 01 00 01`，SDK 的 more 非零，原版只要求卡 0。Rust 會要求下一頁，後續回覆未知，不據此修改解析或宣告通過。
+
+第 28 行 EndOfSync 成功、第 29 行為主機 ACK，第 31 行起見 HTTP GET 回覆 BrokenPipeError（serial-bridge.py 第 41、86 行）。停止，未重試。PTY 已消失，127.0.0.1:8103 拒絕連線。離線 `python3 tools/test.py run trace --input target/m7-diagnostics/hand-h36hb1pe/bridge.log --json` PASS，退出 0，34 框、略過 0（hand-ref-trace.json、target/test-tools/trace-e_rtafdz）。本次用了較早的 PIM 腳本，未等待輪詢結束。現象符合[先前關閉時序實驗](m7-pim.md#brokenpipeerror-原因調查2026-12-27)，本次未直接觀察關閉瞬間。後續改用 PIM 已驗證的等待輪詢方式，須另取一次操作確認。四格仍為 UNVERIFIED。
